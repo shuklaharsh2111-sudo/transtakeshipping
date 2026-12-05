@@ -1,352 +1,225 @@
 
 import { useEffect, useState } from "react";
-
 import {
+  Package,
   Users,
-  Phone,
+  FileText,
   Wallet,
-  Headset,
-  Plus,
-  RefreshCw,
+  TrendingUp,
+  Clock3,
+  ArrowUpRight,
+  Activity
 } from "lucide-react";
 
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api } from "../services/api";
+import "../styles/dashboard.css";
 
-const roleNames = {
-  admin: "Administrator",
-  telecaller: "Telecaller",
-  finance: "Finance",
-  customer_service: "Customer Service",
+const roleContent = {
+  admin: {
+    title: "Admin Dashboard",
+    subtitle: "Here's an overview of your business operations.",
+    cards: [
+      { title: "Total Employees", value: "—", icon: Users },
+      { title: "Total Customers", value: "—", icon: Users },
+      { title: "Active Shipments", value: "—", icon: Package },
+      { title: "Pending Enquiries", value: "—", icon: FileText }
+    ]
+  },
+  telecaller: {
+    title: "Telecaller Dashboard",
+    subtitle: "Manage enquiries, leads and customer follow-ups.",
+    cards: [
+      { title: "Total Enquiries", value: "—", icon: FileText },
+      { title: "Follow-ups", value: "—", icon: Clock3 },
+      { title: "Converted Customers", value: "—", icon: Users },
+      { title: "Pending Leads", value: "—", icon: TrendingUp }
+    ]
+  },
+  finance: {
+    title: "Finance Dashboard",
+    subtitle: "Monitor invoices, payments and financial activity.",
+    cards: [
+      { title: "Total Invoices", value: "—", icon: FileText },
+      { title: "Received Payments", value: "—", icon: Wallet },
+      { title: "Pending Payments", value: "—", icon: Clock3 },
+      { title: "Total Expenses", value: "—", icon: TrendingUp }
+    ]
+  },
+  customer_service: {
+    title: "Customer Service Dashboard",
+    subtitle: "Stay updated with customers and shipment queries.",
+    cards: [
+      { title: "Total Customers", value: "—", icon: Users },
+      { title: "Active Shipments", value: "—", icon: Package },
+      { title: "Open Queries", value: "—", icon: Activity },
+      { title: "Pending Updates", value: "—", icon: Clock3 }
+    ]
+  }
 };
 
-export default function Dashboard({ user }) {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [showForm, setShowForm] = useState(false);
-  const [message, setMessage] = useState("");
-
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    contact: "",
-    password: "",
-    role: "telecaller",
-  });
-
-  const loadUsers = async () => {
-    if (user.role !== "admin") return;
-
-    setLoading(true);
-
-    try {
-      const data = await api("/auth/users");
-      setUsers(data.users);
-    } catch (error) {
-      setMessage(error.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+export default function Dashboard() {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadUsers();
-  }, [user.role]);
+    let active = true;
 
-  const handleCreateUser = async (e) => {
-    e.preventDefault();
-    setMessage("");
-
-    try {
-      const data = await api("/auth/users", {
-        method: "POST",
-        body: JSON.stringify(form),
+    api("/auth/me")
+      .then((data) => {
+        if (active) setUser(data.user);
+      })
+      .catch((error) => {
+        console.error("Unable to load user:", error);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
 
-      setMessage(data.message);
+    return () => {
+      active = false;
+    };
+  }, []);
 
-      setForm({
-        name: "",
-        email: "",
-        contact: "",
-        password: "",
-        role: "telecaller",
-      });
+  if (loading) {
+    return (
+      <div className="loading-screen">
+        <div className="loader"></div>
+        <p>Loading dashboard...</p>
+      </div>
+    );
+  }
 
-      setShowForm(false);
-      loadUsers();
+  if (!user) {
+    return null;
+  }
 
-    } catch (error) {
-      setMessage(error.message);
-    }
-  };
-
-  const isAdmin = user.role === "admin";
-
-  const stats = [
-    {
-      label: "Total Employees",
-      value: users.length,
-      icon: Users,
-    },
-    {
-      label: "Telecallers",
-      value: users.filter((u) => u.role === "telecaller").length,
-      icon: Phone,
-    },
-    {
-      label: "Finance Team",
-      value: users.filter((u) => u.role === "finance").length,
-      icon: Wallet,
-    },
-    {
-      label: "Customer Service",
-      value: users.filter((u) => u.role === "customer_service").length,
-      icon: Headset,
-    },
-  ];
+  const content = roleContent[user.role] || roleContent.admin;
 
   return (
     <DashboardLayout user={user}>
+      <div className="dashboard-page">
+        <div className="dashboard-heading">
+          <div>
+            <span className="dashboard-eyebrow">OVERVIEW</span>
+            <h1>{content.title}</h1>
+            <p>{content.subtitle}</p>
+          </div>
 
-      <div className="page-heading">
-        <div>
-          <span className="page-eyebrow">
-            OVERVIEW
-          </span>
-
-          <h1>Welcome, {user.name}</h1>
-
-          <p>
-            Here's what's happening in your workspace.
-          </p>
-        </div>
-
-        {isAdmin && (
-          <button
-            className="primary-button"
-            onClick={() => setShowForm(!showForm)}
-          >
-            <Plus size={19} />
-            Add Employee
-          </button>
-        )}
-      </div>
-
-      {message && (
-        <div className="notice-message">
-          {message}
-          <button onClick={() => setMessage("")}>×</button>
-        </div>
-      )}
-
-      {isAdmin ? (
-        <>
-          <div className="stats-grid">
-            {stats.map((item) => {
-              const Icon = item.icon;
-
-              return (
-                <div className="stat-card" key={item.label}>
-                  <div className="stat-icon">
-                    <Icon size={23} />
-                  </div>
-
-                  <div>
-                    <p>{item.label}</p>
-                    <h2>{item.value}</h2>
-                  </div>
-                </div>
-              );
+          <div className="dashboard-date">
+            <Clock3 size={16} />
+            {new Date().toLocaleDateString("en-IN", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric"
             })}
           </div>
-
-          {showForm && (
-            <div className="content-card employee-form-card">
-
-              <div className="card-heading">
-                <div>
-                  <h2>Add New Employee</h2>
-                  <p>Create an employee login account.</p>
-                </div>
-
-                <button
-                  className="icon-button"
-                  onClick={() => setShowForm(false)}
-                >
-                  ×
-                </button>
-              </div>
-
-              <form
-                className="employee-form"
-                onSubmit={handleCreateUser}
-              >
-                <div className="employee-fields">
-
-                  <div className="form-group">
-                    <label>Full Name</label>
-                    <input
-                      required
-                      value={form.name}
-                      onChange={(e) =>
-                        setForm({ ...form, name: e.target.value })
-                      }
-                      placeholder="Employee name"
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Email Address</label>
-                    <input
-                      required
-                      type="email"
-                      value={form.email}
-                      onChange={(e) =>
-                        setForm({ ...form, email: e.target.value })
-                      }
-                      placeholder="employee@example.com"
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Contact Number</label>
-                    <input
-                      required
-                      value={form.contact}
-                      onChange={(e) =>
-                        setForm({ ...form, contact: e.target.value })
-                      }
-                      placeholder="Contact number"
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Password</label>
-                    <input
-                      required
-                      type="password"
-                      minLength={8}
-                      value={form.password}
-                      onChange={(e) =>
-                        setForm({ ...form, password: e.target.value })
-                      }
-                      placeholder="Minimum 8 characters"
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Employee Role</label>
-                    <select
-                      value={form.role}
-                      onChange={(e) =>
-                        setForm({ ...form, role: e.target.value })
-                      }
-                    >
-                      <option value="telecaller">Telecaller</option>
-                      <option value="finance">Finance</option>
-                      <option value="customer_service">
-                        Customer Service
-                      </option>
-                    </select>
-                  </div>
-
-                </div>
-
-                <button className="primary-button" type="submit">
-                  Create Employee Account
-                </button>
-              </form>
-            </div>
-          )}
-
-          <div className="content-card">
-
-            <div className="card-heading">
-              <div>
-                <h2>Employee Management</h2>
-                <p>All registered company employees.</p>
-              </div>
-
-              <button
-                className="icon-button"
-                onClick={loadUsers}
-                disabled={loading}
-              >
-                <RefreshCw size={18} />
-              </button>
-            </div>
-
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Employee</th>
-                    <th>Email</th>
-                    <th>Contact</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {users.map((employee) => (
-                    <tr key={employee._id}>
-                      <td>
-                        <strong>{employee.name}</strong>
-                      </td>
-
-                      <td>{employee.email}</td>
-
-                      <td>{employee.contact}</td>
-
-                      <td>
-                        <span className="role-badge">
-                          {roleNames[employee.role]}
-                        </span>
-                      </td>
-
-                      <td>
-                        <span className="status-badge">
-                          {employee.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-
-                  {!loading && users.length === 0 && (
-                    <tr>
-                      <td colSpan="5" className="empty-state">
-                        No employees found.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-          </div>
-        </>
-      ) : (
-        <div className="content-card role-welcome">
-          <div className="stat-icon">
-            <Users size={28} />
-          </div>
-
-          <span className="page-eyebrow">
-            {roleNames[user.role]?.toUpperCase()}
-          </span>
-
-          <h2>Your workspace is ready.</h2>
-
-          <p>
-            Welcome to TranStake Shipping Solutions.
-            Your {roleNames[user.role]} workspace has been created.
-            Operational modules will be added next.
-          </p>
         </div>
-      )}
 
+        <div className="welcome-banner">
+          <div className="welcome-content">
+            <span>WELCOME BACK</span>
+            <h2>Hello, {user.name}!</h2>
+            <p>
+              Welcome to your TranStake workspace.
+              Manage your daily operations from one place.
+            </p>
+          </div>
+
+          <div className="welcome-icon">
+            <Package size={55} />
+          </div>
+        </div>
+
+        <div className="dashboard-section-heading">
+          <div>
+            <h2>Business Overview</h2>
+            <p>Your workspace at a glance</p>
+          </div>
+          <span className="overview-label">
+            <Activity size={15} />
+            Live overview
+          </span>
+        </div>
+
+        <div className="dashboard-stats">
+          {content.cards.map((card) => {
+            const Icon = card.icon;
+
+            return (
+              <div className="stat-card" key={card.title}>
+                <div className="stat-card-top">
+                  <div className="stat-icon">
+                    <Icon size={21} />
+                  </div>
+                  <ArrowUpRight size={17} className="stat-arrow" />
+                </div>
+
+                <div className="stat-value">{card.value}</div>
+                <div className="stat-title">{card.title}</div>
+                <div className="stat-caption">
+                  Data will appear when records are added
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="dashboard-bottom-grid">
+          <div className="dashboard-panel">
+            <div className="panel-heading">
+              <div>
+                <h3>Recent Activity</h3>
+                <p>Latest updates from your workspace</p>
+              </div>
+              <Activity size={20} />
+            </div>
+
+            <div className="empty-state">
+              <div className="empty-state-icon">
+                <Activity size={25} />
+              </div>
+              <strong>No activity yet</strong>
+              <p>
+                Recent updates and activities will appear here.
+              </p>
+            </div>
+          </div>
+
+          <div className="dashboard-panel quick-panel">
+            <div className="panel-heading">
+              <div>
+                <h3>Workspace Information</h3>
+                <p>Your account details</p>
+              </div>
+              <Users size={20} />
+            </div>
+
+            <div className="workspace-details">
+              <div>
+                <span>Account Name</span>
+                <strong>{user.name}</strong>
+              </div>
+              <div>
+                <span>Email Address</span>
+                <strong>{user.email || "Not available"}</strong>
+              </div>
+              <div>
+                <span>Account Role</span>
+                <strong>
+                  {user.role.replace("_", " ").toUpperCase()}
+                </strong>
+              </div>
+              <div>
+                <span>Account Status</span>
+                <strong className="account-status">
+                  {user.status || "Active"}
+                </strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </DashboardLayout>
   );
 }

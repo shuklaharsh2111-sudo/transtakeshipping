@@ -1,0 +1,132 @@
+
+.employees-page {
+  width: 100%;
+  min-height: 100%;
+}
+
+.employees-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 28px;
+}
+
+.employees-heading {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.employees-icon {
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff0e8;
+  color: #ed783c;
+  border-radius: 13px;
+  flex-shrink: 0;
+}
+
+.employees-heading h1 {
+  margin: 0 0 6px;
+  color: #101d3a;
+  font-size: 25px;
+  font-weight: 750;
+}
+
+.employees-heading p {
+  margin: 0;
+  color: #8993a4;
+  font-size: 14px;
+}
+
+.add-employee-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px 19px;
+  border: none;
+  border-radius: 9px;
+  background: #ed783c;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.add-employee-button:hover {
+  background: #d96328;
+  transform: translateY(-1px);
+}
+
+.employees-content {
+  min-height: 300px;
+  padding: 45px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: #ffffff;
+  border: 1px solid #e5e9f0;
+  border-radius: 13px;
+}
+
+.employees-empty-icon {
+  width: 70px;
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f4f6fa;
+  color: #8993a4;
+  border-radius: 50%;
+  margin-bottom: 18px;
+}
+
+.employees-content h2 {
+  margin: 0 0 9px;
+  color: #101d3a;
+  font-size: 19px;
+}
+
+.employees-content p {
+  max-width: 420px;
+  margin: 0;
+  color: #8993a4;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.employees-loading {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  color: #101d3a;
+  font-size: 15px;
+}
+
+@media (max-width: 600px) {
+  .employees-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .add-employee-button {
+    width: 100%;
+  }
+
+  .employees-heading h1 {
+    font-size: 22px;
+  }
+
+  .employees-content {
+    min-height: 260px;
+  }
+}

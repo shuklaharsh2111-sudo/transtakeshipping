@@ -10,7 +10,7 @@ export default function ProtectedRoute({ children, allowedRoles }) {
   useEffect(() => {
     let active = true;
 
-    const checkAuth = async () => {
+    const verifyLogin = async () => {
       try {
         const data = await api("/auth/me");
 
@@ -28,7 +28,7 @@ export default function ProtectedRoute({ children, allowedRoles }) {
       }
     };
 
-    checkAuth();
+    verifyLogin();
 
     return () => {
       active = false;
@@ -39,7 +39,7 @@ export default function ProtectedRoute({ children, allowedRoles }) {
     return (
       <div className="loading-screen">
         <div className="loader"></div>
-        <p>Loading TranStake...</p>
+        <p>Verifying your access...</p>
       </div>
     );
   }
@@ -49,16 +49,16 @@ export default function ProtectedRoute({ children, allowedRoles }) {
   }
 
   if (!allowedRoles.includes(user.role)) {
-    const routes = {
+    const roleRoutes = {
       admin: "/admin/dashboard",
       telecaller: "/telecaller/dashboard",
       finance: "/finance/dashboard",
-      customer_service: "/customer-service/dashboard",
+      customer_service: "/customer-service/dashboard"
     };
 
     return (
       <Navigate
-        to={routes[user.role] || "/login"}
+        to={roleRoutes[user.role] || "/login"}
         replace
       />
     );

@@ -16,6 +16,7 @@ import {
   ChevronRight
 } from "lucide-react";
 import { api } from "../services/api";
+import '../styles/dashboardlayout.css';
 
 const menuItems = {
   admin: [
