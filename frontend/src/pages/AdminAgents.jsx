@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import {
   Briefcase,
@@ -16,11 +17,14 @@ import { api } from "../services/api";
 import { validateAgentForm } from "../utils/validators";
 import "../styles/adminPages.css";
 
+const COUNTRIES_API = "/countries";
+
 const initialForm = {
   name: "",
   email: "",
   whatsappNumber: "",
   companyName: "",
+  country: "",
   status: "active",
 };
 
@@ -37,6 +41,9 @@ export default function AdminAgents() {
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [feedback, setFeedback] = useState({ type: "", message: "" });
+  const [countries, setCountries] = useState([]);
+  const [countriesLoading, setCountriesLoading] = useState(true);
+  const [countryDropdownOpen, setCountryDropdownOpen] = useState(false);
 
   const loadData = async () => {
     try {
@@ -55,6 +62,50 @@ export default function AdminAgents() {
 
   useEffect(() => {
     loadData();
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadCountries = async () => {
+      try {
+        setCountriesLoading(true);
+
+        // api() automatically /api prefix add karega
+        const result = await api(COUNTRIES_API);
+
+        const countryList = (result.countries || [])
+          .filter(Boolean)
+          .sort((a, b) => a.localeCompare(b));
+
+        if (countryList.length === 0) {
+          throw new Error("No countries received from backend.");
+        }
+
+        if (isMounted) {
+          setCountries(countryList);
+        }
+      } catch (error) {
+        console.error("Country API Error:", error);
+
+        if (isMounted) {
+          setFeedback({
+            type: "error",
+            message: error.message || "Unable to load countries.",
+          });
+        }
+      } finally {
+        if (isMounted) {
+          setCountriesLoading(false);
+        }
+      }
+    };
+
+    loadCountries();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const updateField = (field, value) => {
@@ -77,6 +128,7 @@ export default function AdminAgents() {
       email: agent.email || "",
       whatsappNumber: agent.whatsappNumber || "",
       companyName: agent.companyName || "",
+      country: agent.country || "",
       status: agent.status || "active",
     });
     setErrors({});
@@ -90,6 +142,11 @@ export default function AdminAgents() {
     setFeedback({ type: "", message: "" });
 
     const validationErrors = validateAgentForm(form);
+
+    if (!countries.includes(form.country)) {
+      validationErrors.country = "Please select a valid country from the list.";
+    }
+
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       setFeedback({
@@ -125,8 +182,10 @@ export default function AdminAgents() {
     try {
       const res = await api(`/agents/${id}`, { method: "DELETE" });
       setAgents((prev) => prev.filter((item) => item._id !== id));
+
       if (editingId === id) resetForm();
       if (viewingAgent?._id === id) setViewingAgent(null);
+
       setFeedback({ type: "success", message: res.message });
     } catch (error) {
       setFeedback({ type: "error", message: error.message });
@@ -136,16 +195,22 @@ export default function AdminAgents() {
   const filteredAgents = agents.filter((agent) => {
     const matchesStatus =
       statusFilter === "all" || agent.status === statusFilter;
+
     const q = search.trim().toLowerCase();
+
     const matchesSearch =
       !q ||
       agent.name?.toLowerCase().includes(q) ||
       agent.email?.toLowerCase().includes(q) ||
       agent.whatsappNumber?.toLowerCase().includes(q) ||
-      agent.companyName?.toLowerCase().includes(q);
+      agent.companyName?.toLowerCase().includes(q) ||
+      agent.country?.toLowerCase().includes(q);
+
     return matchesStatus && matchesSearch;
   });
-
+  const filteredCountries = countries.filter((country) =>
+    country.toLowerCase().includes(form.country.toLowerCase())
+  );
   if (loading) {
     return (
       <div className="loading-screen">
@@ -165,7 +230,9 @@ export default function AdminAgents() {
             </div>
             <div>
               <h1>Agents</h1>
-              <p>Manage shipping agents, contact details, and partner companies.</p>
+              <p>
+                Manage shipping agents, contact details, and partner companies.
+              </p>
             </div>
           </div>
 
@@ -178,6 +245,7 @@ export default function AdminAgents() {
               <RefreshCw size={16} />
               <span>Refresh</span>
             </button>
+
             <button
               className="admin-primary-btn"
               type="button"
@@ -210,8 +278,11 @@ export default function AdminAgents() {
             <div className="admin-form-card-header">
               <div>
                 <h2>{editingId ? "Edit Agent" : "Add New Agent"}</h2>
-                <p>Enter agent name, email, WhatsApp number, and company name.</p>
+                <p>
+                  Enter agent name, contact details, company name, and country.
+                </p>
               </div>
+
               {editingId && (
                 <button
                   type="button"
@@ -278,7 +349,9 @@ export default function AdminAgents() {
                     className={errors.companyName ? "input-error" : ""}
                     placeholder="e.g. Horizon Logistics"
                     value={form.companyName}
-                    onChange={(e) => updateField("companyName", e.target.value)}
+                    onChange={(e) =>
+                      updateField("companyName", e.target.value)
+                    }
                   />
                   {errors.companyName && (
                     <span className="admin-field-error">
@@ -286,6 +359,68 @@ export default function AdminAgents() {
                     </span>
                   )}
                 </div>
+
+
+                <div className="admin-form-field">
+                  <label>Country *</label>
+
+                  <div className="country-select-wrapper">
+                    <input
+                      type="text"
+                      className={errors.country ? "input-error" : ""}
+                      placeholder={
+                        countriesLoading
+                          ? "Loading countries..."
+                          : "Search or select country..."
+                      }
+                      value={form.country}
+                      disabled={countriesLoading}
+                      autoComplete="off"
+                      onFocus={() => setCountryDropdownOpen(true)}
+                      onChange={(e) => {
+                        updateField("country", e.target.value);
+                        setCountryDropdownOpen(true);
+                      }}
+                    />
+
+                    {countryDropdownOpen && !countriesLoading && (
+                      <div className="country-dropdown">
+                        {filteredCountries.length > 0 ? (
+                          filteredCountries.map((country) => (
+                            <button
+                              type="button"
+                              key={country}
+                              className={`country-dropdown-option ${form.country === country ? "selected" : ""
+                                }`}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => {
+                                updateField("country", country);
+                                setCountryDropdownOpen(false);
+                              }}
+                            >
+                              {country}
+                            </button>
+                          ))
+                        ) : (
+                          <div className="country-no-results">
+                            No countries found
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {errors.country && (
+                    <span className="admin-field-error">{errors.country}</span>
+                  )}
+
+                  {!countriesLoading && countries.length === 0 && (
+                    <span className="admin-field-error">
+                      Countries could not be loaded. Please refresh the page.
+                    </span>
+                  )}
+                </div>
+
 
                 {editingId && (
                   <div className="admin-form-field">
@@ -309,6 +444,7 @@ export default function AdminAgents() {
                 >
                   Clear
                 </button>
+
                 <button
                   type="submit"
                   className="admin-primary-btn"
@@ -319,8 +455,8 @@ export default function AdminAgents() {
                     {submitting
                       ? "Saving..."
                       : editingId
-                      ? "Update Agent"
-                      : "Save Agent"}
+                        ? "Update Agent"
+                        : "Save Agent"}
                   </span>
                 </button>
               </div>
@@ -335,7 +471,7 @@ export default function AdminAgents() {
                 <Search size={16} />
                 <input
                   type="text"
-                  placeholder="Search agent name, email, WhatsApp or company..."
+                  placeholder="Search name, email, WhatsApp, company or country..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
@@ -365,12 +501,14 @@ export default function AdminAgents() {
                   <tr>
                     <th>Agent Name</th>
                     <th>Agent Email</th>
-                    <th>Agent WhatsApp Number</th>
-                    <th>Agent Company Name</th>
+                    <th>WhatsApp Number</th>
+                    <th>Company Name</th>
+                    <th>Country</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
+
                 <tbody>
                   {filteredAgents.map((agent) => (
                     <tr key={agent._id}>
@@ -378,18 +516,24 @@ export default function AdminAgents() {
                         <span className="admin-cell-title">{agent.name}</span>
                         <span className="admin-cell-sub">
                           Added{" "}
-                          {new Date(agent.createdAt).toLocaleDateString("en-IN", {
-                            day: "2-digit",
-                            month: "short",
-                            year: "numeric",
-                          })}
+                          {new Date(agent.createdAt).toLocaleDateString(
+                            "en-IN",
+                            {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                            }
+                          )}
                         </span>
                       </td>
                       <td>{agent.email}</td>
                       <td>{agent.whatsappNumber}</td>
                       <td>{agent.companyName}</td>
+                      <td>{agent.country || "Not specified"}</td>
                       <td>
-                        <span className={`admin-badge badge-${agent.status || "active"}`}>
+                        <span
+                          className={`admin-badge badge-${agent.status || "active"}`}
+                        >
                           {agent.status || "active"}
                         </span>
                       </td>
@@ -403,6 +547,7 @@ export default function AdminAgents() {
                           >
                             <Eye size={14} />
                           </button>
+
                           <button
                             type="button"
                             className="admin-icon-btn"
@@ -411,6 +556,7 @@ export default function AdminAgents() {
                           >
                             <Pencil size={14} />
                           </button>
+
                           <button
                             type="button"
                             className="admin-icon-btn danger"
@@ -481,12 +627,17 @@ export default function AdminAgents() {
                   </div>
 
                   <div className="admin-form-field">
+                    <label>Country</label>
+                    <span className="admin-cell-title">
+                      {viewingAgent.country || "Not specified"}
+                    </span>
+                  </div>
+
+                  <div className="admin-form-field">
                     <label>Status</label>
                     <div>
                       <span
-                        className={`admin-badge badge-${
-                          viewingAgent.status || "active"
-                        }`}
+                        className={`admin-badge badge-${viewingAgent.status || "active"}`}
                       >
                         {viewingAgent.status || "active"}
                       </span>
@@ -516,6 +667,7 @@ export default function AdminAgents() {
                   >
                     Close
                   </button>
+
                   <button
                     type="button"
                     className="admin-primary-btn"

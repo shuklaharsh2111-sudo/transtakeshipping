@@ -1,3 +1,4 @@
+
 import Agent from "../models/Agent.js";
 import {
   hasMinLength,
@@ -6,7 +7,7 @@ import {
   normalizePhone,
 } from "../utils/validators.js";
 
-const validateAgentPayload = ({ name, email, whatsappNumber, companyName }) => {
+const validateAgentPayload = ({ name, email, whatsappNumber, companyName, country }) => {
   if (!hasMinLength(name, 2)) {
     return "Agent name must be at least 2 characters";
   }
@@ -18,6 +19,9 @@ const validateAgentPayload = ({ name, email, whatsappNumber, companyName }) => {
   }
   if (!hasMinLength(companyName, 2)) {
     return "Agent company name must be at least 2 characters";
+  }
+  if (!hasMinLength(country, 2)) {
+    return "Please select a valid country";
   }
   return null;
 };
@@ -67,7 +71,7 @@ export const createAgent = async (req, res) => {
       return res.status(400).json({ success: false, message: validationError });
     }
 
-    const { name, email, whatsappNumber, companyName, status } = req.body;
+    const { name, email, whatsappNumber, companyName, country, status } = req.body;
     const normalizedEmail = email.toLowerCase().trim();
 
     const existing = await Agent.findOne({ email: normalizedEmail });
@@ -83,6 +87,7 @@ export const createAgent = async (req, res) => {
       email: normalizedEmail,
       whatsappNumber: normalizePhone(whatsappNumber),
       companyName: companyName.trim(),
+      country: country.trim(),
       status: status && ["active", "inactive"].includes(status) ? status : "active",
       createdBy: req.user._id,
     });
@@ -116,7 +121,7 @@ export const updateAgent = async (req, res) => {
       return res.status(400).json({ success: false, message: validationError });
     }
 
-    const { name, email, whatsappNumber, companyName, status } = req.body;
+    const { name, email, whatsappNumber, companyName, country, status } = req.body;
     const normalizedEmail = email.toLowerCase().trim();
 
     const duplicate = await Agent.findOne({
@@ -134,6 +139,8 @@ export const updateAgent = async (req, res) => {
     agent.email = normalizedEmail;
     agent.whatsappNumber = normalizePhone(whatsappNumber);
     agent.companyName = companyName.trim();
+    agent.country = country.trim();
+
     if (status && ["active", "inactive"].includes(status)) {
       agent.status = status;
     }

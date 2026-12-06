@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 const agentSchema = new mongoose.Schema(
@@ -20,6 +21,11 @@ const agentSchema = new mongoose.Schema(
       trim: true,
     },
     companyName: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    country: {
       type: String,
       required: true,
       trim: true,
