@@ -1,3 +1,4 @@
+
 import User from "../models/User.js";
 import Customer from "../models/Customer.js";
 import Enquiry from "../models/Enquiry.js";
@@ -13,6 +14,15 @@ const countByField = (items, field) => {
 
 export const getDashboardOverview = async (req, res) => {
   try {
+    const role = req.user?.role;
+
+    if (!role) {
+      return res.status(401).json({
+        success: false,
+        message: "User role not found"
+      });
+    }
+
     const [
       totalEmployees,
       totalCustomers,
@@ -21,20 +31,22 @@ export const getDashboardOverview = async (req, res) => {
       recentUsers,
       recentCustomers,
       recentEnquiries,
-      recentShipments,
+      recentShipments
     ] = await Promise.all([
       User.countDocuments({ role: { $ne: "admin" } }),
       Customer.countDocuments(),
       Shipment.countDocuments({
-        status: { $in: ["booked", "in_transit", "customs_clearance"] },
+        status: { $in: ["booked", "in_transit", "customs_clearance"] }
       }),
       Enquiry.countDocuments({
-        status: { $in: ["pending", "in_progress"] },
+        status: { $in: ["pending", "in_progress"] }
       }),
-      User.find({ role: { $ne: "admin" } })
-        .select("name role createdAt")
-        .sort({ createdAt: -1 })
-        .limit(3),
+      role === "admin" || role === "telecaller" || role === "customer_service"
+        ? User.find({ role: { $ne: "admin" } })
+            .select("name role createdAt")
+            .sort({ createdAt: -1 })
+            .limit(3)
+        : [],
       Customer.find()
         .select("companyName contactPerson createdAt")
         .sort({ createdAt: -1 })
@@ -46,39 +58,93 @@ export const getDashboardOverview = async (req, res) => {
       Shipment.find()
         .select("trackingNumber customerName status createdAt")
         .sort({ createdAt: -1 })
-        .limit(3),
+        .limit(3)
     ]);
 
-    const recentActivity = [
-      ...recentShipments.map((s) => ({
-        id: `shipment-${s._id}`,
-        type: "Shipment",
-        title: `${s.trackingNumber} — ${s.customerName}`,
-        meta: `Status: ${s.status.replace("_", " ")}`,
-        createdAt: s.createdAt,
-      })),
-      ...recentEnquiries.map((e) => ({
-        id: `enquiry-${e._id}`,
-        type: "Enquiry",
-        title: `${e.customerName} (${e.origin} → ${e.destination})`,
-        meta: `Status: ${e.status.replace("_", " ")}`,
-        createdAt: e.createdAt,
-      })),
-      ...recentCustomers.map((c) => ({
-        id: `customer-${c._id}`,
-        type: "Customer",
-        title: c.companyName,
-        meta: `Contact: ${c.contactPerson}`,
-        createdAt: c.createdAt,
-      })),
-      ...recentUsers.map((u) => ({
-        id: `employee-${u._id}`,
-        type: "Employee",
-        title: u.name,
-        meta: `Role: ${u.role.replace("_", " ")}`,
-        createdAt: u.createdAt,
-      })),
-    ]
+    const employeeActivities = recentUsers.map((u) => ({
+      id: `employee-${u._id}`,
+      type: "Employee",
+      title: u.name,
+      meta: `Role: ${u.role.replace("_", " ")}`,
+      createdAt: u.createdAt
+    }));
+
+    let recentActivity = [];
+
+    if (role === "admin") {
+      recentActivity = [
+        ...employeeActivities,
+        ...recentCustomers.map((c) => ({
+          id: `customer-${c._id}`,
+          type: "Customer",
+          title: c.companyName,
+          meta: `Contact: ${c.contactPerson || "Not available"}`,
+          createdAt: c.createdAt
+        })),
+        ...recentEnquiries.map((e) => ({
+          id: `enquiry-${e._id}`,
+          type: "Enquiry",
+          title: `${e.customerName} (${e.origin} → ${e.destination})`,
+          meta: `Status: ${e.status.replace("_", " ")}`,
+          createdAt: e.createdAt
+        })),
+        ...recentShipments.map((s) => ({
+          id: `shipment-${s._id}`,
+          type: "Shipment",
+          title: `${s.trackingNumber} — ${s.customerName}`,
+          meta: `Status: ${s.status.replace("_", " ")}`,
+          createdAt: s.createdAt
+        }))
+      ];
+    } else if (role === "finance") {
+      recentActivity = [
+        ...recentCustomers.map((c) => ({
+          id: `customer-${c._id}`,
+          type: "Customer",
+          title: c.companyName,
+          meta: `Contact: ${c.contactPerson || "Not available"}`,
+          createdAt: c.createdAt
+        }))
+      ];
+    } else if (role === "telecaller") {
+      recentActivity = [
+        ...employeeActivities,
+        ...recentEnquiries.map((e) => ({
+          id: `enquiry-${e._id}`,
+          type: "Enquiry",
+          title: `${e.customerName} (${e.origin} → ${e.destination})`,
+          meta: `Status: ${e.status.replace("_", " ")}`,
+          createdAt: e.createdAt
+        })),
+        ...recentCustomers.map((c) => ({
+          id: `customer-${c._id}`,
+          type: "Customer",
+          title: c.companyName,
+          meta: `Contact: ${c.contactPerson || "Not available"}`,
+          createdAt: c.createdAt
+        }))
+      ];
+    } else if (role === "customer_service") {
+      recentActivity = [
+        ...employeeActivities,
+        ...recentCustomers.map((c) => ({
+          id: `customer-${c._id}`,
+          type: "Customer",
+          title: c.companyName,
+          meta: `Contact: ${c.contactPerson || "Not available"}`,
+          createdAt: c.createdAt
+        })),
+        ...recentShipments.map((s) => ({
+          id: `shipment-${s._id}`,
+          type: "Shipment",
+          title: `${s.trackingNumber} — ${s.customerName}`,
+          meta: `Status: ${s.status.replace("_", " ")}`,
+          createdAt: s.createdAt
+        }))
+      ];
+    }
+
+    recentActivity = recentActivity
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
       .slice(0, 6);
 
@@ -88,15 +154,15 @@ export const getDashboardOverview = async (req, res) => {
         totalEmployees,
         totalCustomers,
         activeShipments,
-        pendingEnquiries,
+        pendingEnquiries
       },
-      recentActivity,
+      recentActivity
     });
   } catch (error) {
     console.error("Dashboard Overview Error:", error);
     return res.status(500).json({
       success: false,
-      message: "Unable to load dashboard overview",
+      message: "Unable to load dashboard overview"
     });
   }
 };
@@ -107,7 +173,7 @@ export const getReports = async (req, res) => {
       User.find({ role: { $ne: "admin" } }).select("role status createdAt"),
       Customer.find().select("status country createdAt"),
       Enquiry.find().select("status serviceType createdAt"),
-      Shipment.find().select("status mode createdAt"),
+      Shipment.find().select("status mode createdAt")
     ]);
 
     return res.status(200).json({
@@ -121,20 +187,20 @@ export const getReports = async (req, res) => {
           totalEnquiries: enquiries.length,
           convertedEnquiries: enquiries.filter((e) => e.status === "converted").length,
           totalShipments: shipments.length,
-          deliveredShipments: shipments.filter((s) => s.status === "delivered").length,
+          deliveredShipments: shipments.filter((s) => s.status === "delivered").length
         },
         employeesByRole: countByField(users, "role"),
         enquiriesByStatus: countByField(enquiries, "status"),
         enquiriesByService: countByField(enquiries, "serviceType"),
         shipmentsByStatus: countByField(shipments, "status"),
-        shipmentsByMode: countByField(shipments, "mode"),
-      },
+        shipmentsByMode: countByField(shipments, "mode")
+      }
     });
   } catch (error) {
     console.error("Get Reports Error:", error);
     return res.status(500).json({
       success: false,
-      message: "Unable to load reports",
+      message: "Unable to load reports"
     });
   }
 };
