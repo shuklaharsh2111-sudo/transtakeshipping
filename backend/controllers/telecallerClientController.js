@@ -17,7 +17,7 @@ const removeUploadedFile = (file) => {
   if (!file?.filename) return;
   const targetPath = path.resolve(PRODUCT_SHEETS_DIR, file.filename);
   if (targetPath.startsWith(PRODUCT_SHEETS_DIR) && fs.existsSync(targetPath)) {
-    fs.unlink(targetPath, () => {});
+    fs.unlink(targetPath, () => { });
   }
 };
 
@@ -25,7 +25,7 @@ const removeStoredSheetByName = (filename) => {
   if (!filename) return;
   const targetPath = path.resolve(PRODUCT_SHEETS_DIR, path.basename(filename));
   if (targetPath.startsWith(PRODUCT_SHEETS_DIR) && fs.existsSync(targetPath)) {
-    fs.unlink(targetPath, () => {});
+    fs.unlink(targetPath, () => { });
   }
 };
 
@@ -288,17 +288,17 @@ export const createTelecallerClient = async (req, res) => {
       productDetails: productDetails?.trim() || "",
       productSheet: req.file
         ? {
-            originalName: req.file.originalname,
-            filename: req.file.filename,
-            mimeType: req.file.mimetype,
-            size: req.file.size,
-          }
+          originalName: req.file.originalname,
+          filename: req.file.filename,
+          mimeType: req.file.mimetype,
+          size: req.file.size,
+        }
         : {
-            originalName: "",
-            filename: "",
-            mimeType: "",
-            size: 0,
-          },
+          originalName: "",
+          filename: "",
+          mimeType: "",
+          size: 0,
+        },
       occupancyType:
         resolvedStatus === "awaiting_client"
           ? occupancyType || ""
@@ -321,8 +321,8 @@ export const createTelecallerClient = async (req, res) => {
         resolvedStatus === "awaiting_client"
           ? "Client requirement link generated successfully"
           : resolvedStatus === "sent_to_accounts"
-          ? "Deal Closed — client record forwarded to Accounts"
-          : "Client requirements saved as Pending",
+            ? "Deal Closed — client record forwarded to Accounts"
+            : "Client requirements saved as Pending",
       record,
     });
   } catch (error) {
@@ -748,7 +748,8 @@ export const submitPublicClientForm = async (req, res) => {
       };
     }
 
-    record.status = "pending";
+    record.clientResponseStatus = "responded";
+    record.nextFollowUpAt = null;
     record.clientSubmittedAt = new Date();
     await record.save();
 
@@ -763,6 +764,158 @@ export const submitPublicClientForm = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to submit requirements. Please try again.",
+    });
+  }
+};
+
+
+export const getTelecallerFollowups = async (req, res) => {
+  try {
+    const {
+      responseStatus = "all",
+      search = "",
+    } = req.query;
+
+    const filter = {
+      sentToClientAt: { $ne: null },
+    };
+
+    if (req.user.role === "telecaller") {
+      filter.telecaller = req.user._id;
+    }
+
+    if (responseStatus === "pending" || responseStatus === "responded") {
+      filter.clientResponseStatus = responseStatus;
+    }
+
+    const q = String(search).trim();
+
+    if (q) {
+      const regex = new RegExp(
+        q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+        "i"
+      );
+
+      filter.$or = [
+        { clientName: regex },
+        { clientEmail: regex },
+        { clientContact: regex },
+        { clientCountry: regex },
+        { productName: regex },
+      ];
+    }
+
+    const records = await TelecallerClient.find(filter)
+      .populate("telecaller", "name email contact role")
+      .populate("followUps.createdBy", "name")
+      .sort({ nextFollowUpAt: 1, sentToClientAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      records,
+    });
+  } catch (error) {
+    console.error("Get Telecaller Followups Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to fetch client follow-ups",
+    });
+  }
+};
+
+export const updateTelecallerFollowup = async (req, res) => {
+  try {
+    const record = await TelecallerClient.findById(req.params.id);
+
+    if (!record) {
+      return res.status(404).json({
+        success: false,
+        message: "Client record not found",
+      });
+    }
+
+    if (
+      req.user.role !== "admin" &&
+      String(record.telecaller) !== String(req.user._id)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to update this follow-up",
+      });
+    }
+
+    const {
+      note,
+      nextFollowUpAt,
+      responseStatus,
+    } = req.body;
+
+    if (
+      responseStatus !== undefined &&
+      !["pending", "responded"].includes(responseStatus)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid client response status",
+      });
+    }
+
+    if (note !== undefined && !String(note).trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Follow-up note cannot be empty",
+      });
+    }
+
+    if (nextFollowUpAt) {
+      const parsedDate = new Date(nextFollowUpAt);
+
+      if (Number.isNaN(parsedDate.getTime())) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid next follow-up date",
+        });
+      }
+
+      record.nextFollowUpAt = parsedDate;
+    } else if (nextFollowUpAt === "") {
+      record.nextFollowUpAt = null;
+    }
+
+    if (note !== undefined) {
+      record.followUps.push({
+        note: String(note).trim(),
+        nextFollowUpAt: record.nextFollowUpAt,
+        createdBy: req.user._id,
+        createdAt: new Date(),
+      });
+    }
+
+    if (responseStatus !== undefined) {
+      record.clientResponseStatus = responseStatus;
+
+      if (responseStatus === "responded") {
+        record.nextFollowUpAt = null;
+      }
+    }
+
+    await record.save();
+
+    await record.populate("telecaller", "name email contact role");
+    await record.populate("followUps.createdBy", "name");
+
+    return res.status(200).json({
+      success: true,
+      message: "Client follow-up updated successfully",
+      record,
+    });
+  } catch (error) {
+    console.error("Update Telecaller Followup Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update client follow-up",
     });
   }
 };

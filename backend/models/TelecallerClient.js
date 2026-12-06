@@ -1,4 +1,29 @@
+
 import mongoose from "mongoose";
+
+const followUpSchema = new mongoose.Schema(
+  {
+    note: {
+      type: String,
+      trim: true,
+      required: true,
+    },
+    nextFollowUpAt: {
+      type: Date,
+      default: null,
+    },
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    createdAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { _id: true }
+);
 
 const telecallerClientSchema = new mongoose.Schema(
   {
@@ -71,9 +96,35 @@ const telecallerClientSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["awaiting_client", "pending", "sent_to_accounts", "draft", "finalized"],
+      enum: [
+        "awaiting_client",
+        "pending",
+        "sent_to_accounts",
+        "draft",
+        "finalized",
+      ],
       default: "awaiting_client",
     },
+
+    // Client response tracking
+    clientResponseStatus: {
+      type: String,
+      enum: ["pending", "responded"],
+      default: "pending",
+    },
+
+    // Follow-up history
+    followUps: {
+      type: [followUpSchema],
+      default: [],
+    },
+
+    // Latest scheduled follow-up date
+    nextFollowUpAt: {
+      type: Date,
+      default: null,
+    },
+
     requirementToken: {
       type: String,
       unique: true,
@@ -122,6 +173,12 @@ telecallerClientSchema.index(
     partialFilterExpression: { submissionToken: { $type: "string" } },
   }
 );
+
+telecallerClientSchema.index({
+  telecaller: 1,
+  sentToClientAt: -1,
+  nextFollowUpAt: 1,
+});
 
 const TelecallerClient = mongoose.model(
   "TelecallerClient",
