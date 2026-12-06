@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LockKeyhole, Mail, Eye, EyeOff, ArrowRight, Ship } from "lucide-react";
 import { api } from "../services/api";
+import { validateLoginForm } from "../utils/validators";
 import '../styles/Login.css';
 const roleRoutes = {
   admin: "/admin/dashboard",
@@ -17,6 +18,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const navigate = useNavigate();
 
@@ -24,10 +26,12 @@ export default function Login() {
     e.preventDefault();
     setError("");
 
-    if (!identifier.trim() || !password) {
-      setError("Please enter your email/contact and password.");
+    const validationErrors = validateLoginForm({ identifier, password });
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
       return;
     }
+    setFieldErrors({});
 
     try {
       setLoading(true);
@@ -97,30 +101,43 @@ export default function Login() {
             Enter your credentials to access your workspace.
           </p>
 
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} noValidate>
             <div className="form-field">
               <label>Email address or contact number</label>
-              <div className="input-wrapper">
+              <div className={`input-wrapper ${fieldErrors.identifier ? "input-error" : ""}`}>
                 <Mail size={19} />
                 <input
                   type="text"
                   placeholder="Enter email or contact number"
                   value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
+                  onChange={(e) => {
+                    setIdentifier(e.target.value);
+                    if (fieldErrors.identifier) {
+                      setFieldErrors((prev) => ({ ...prev, identifier: "" }));
+                    }
+                  }}
                   autoComplete="username"
                 />
               </div>
+              {fieldErrors.identifier && (
+                <span className="field-error-text">{fieldErrors.identifier}</span>
+              )}
             </div>
 
             <div className="form-field">
               <label>Password</label>
-              <div className="input-wrapper">
+              <div className={`input-wrapper ${fieldErrors.password ? "input-error" : ""}`}>
                 <LockKeyhole size={19} />
                 <input
                   type={showPassword ? "text" : "password"}
                   placeholder="Enter your password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (fieldErrors.password) {
+                      setFieldErrors((prev) => ({ ...prev, password: "" }));
+                    }
+                  }}
                   autoComplete="current-password"
                 />
                 <button
@@ -132,6 +149,9 @@ export default function Login() {
                   {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
                 </button>
               </div>
+              {fieldErrors.password && (
+                <span className="field-error-text">{fieldErrors.password}</span>
+              )}
             </div>
 
             {error && <div className="login-error">{error}</div>}

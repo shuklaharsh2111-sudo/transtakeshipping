@@ -1,6 +1,13 @@
 
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import {
+    hasMinLength,
+    isStrongPassword,
+    isValidEmail,
+    isValidPhone,
+    normalizePhone,
+} from "../utils/validators.js";
 
 // GENERATE JWT TOKEN
 const generateToken = (id) => {
@@ -110,10 +117,31 @@ export const createUser = async (req, res) => {
     try {
         const { name, email, contact, password, role } = req.body;
 
-        if (!name || !email || !contact || !password || !role) {
+        if (!name?.trim() || !email?.trim() || !contact?.trim() || !password || !role) {
             return res.status(400).json({
                 success: false,
                 message: "All fields are required",
+            });
+        }
+
+        if (!hasMinLength(name, 2)) {
+            return res.status(400).json({
+                success: false,
+                message: "Full name must be at least 2 characters",
+            });
+        }
+
+        if (!isValidEmail(email)) {
+            return res.status(400).json({
+                success: false,
+                message: "Please enter a valid email address",
+            });
+        }
+
+        if (!isValidPhone(contact)) {
+            return res.status(400).json({
+                success: false,
+                message: "Please enter a valid 10 to 15 digit contact number",
             });
         }
 
@@ -130,17 +158,19 @@ export const createUser = async (req, res) => {
             });
         }
 
-        if (password.length < 8) {
+        if (!isStrongPassword(password)) {
             return res.status(400).json({
                 success: false,
-                message: "Password must contain at least 8 characters",
+                message: "Password must be at least 8 characters and include both a letter and a number",
             });
         }
+
+        const cleanContact = normalizePhone(contact);
 
         const existing = await User.findOne({
             $or: [
                 { email: email.toLowerCase().trim() },
-                { contact: contact.trim() },
+                { contact: cleanContact },
             ],
         });
 
@@ -154,7 +184,7 @@ export const createUser = async (req, res) => {
         const user = await User.create({
             name: name.trim(),
             email: email.toLowerCase().trim(),
-            contact: contact.trim(),
+            contact: cleanContact,
             password,
             role,
             createdBy: req.user._id,

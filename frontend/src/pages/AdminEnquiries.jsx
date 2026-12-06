@@ -12,6 +12,7 @@ import {
 
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api } from "../services/api";
+import { validateEnquiryForm } from "../utils/validators";
 import "../styles/adminPages.css";
 
 const serviceLabels = {
@@ -45,6 +46,7 @@ export default function AdminEnquiries() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [form, setForm] = useState(initialForm);
+  const [errors, setErrors] = useState({});
   const [feedback, setFeedback] = useState({ type: "", message: "" });
 
   const loadData = async () => {
@@ -66,9 +68,17 @@ export default function AdminEnquiries() {
     loadData();
   }, []);
 
+  const updateField = (field, value) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: "" }));
+    }
+  };
+
   const resetForm = () => {
     setEditingId(null);
     setForm(initialForm);
+    setErrors({});
   };
 
   const handleEdit = (enquiry) => {
@@ -85,6 +95,7 @@ export default function AdminEnquiries() {
       status: enquiry.status || "pending",
       notes: enquiry.notes || "",
     });
+    setErrors({});
     setShowForm(true);
     setFeedback({ type: "", message: "" });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -93,6 +104,16 @@ export default function AdminEnquiries() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setFeedback({ type: "", message: "" });
+
+    const validationErrors = validateEnquiryForm(form);
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
+      setFeedback({
+        type: "error",
+        message: "Please fix the highlighted errors before saving.",
+      });
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -232,19 +253,20 @@ export default function AdminEnquiries() {
               )}
             </div>
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} noValidate>
               <div className="admin-form-grid">
                 <div className="admin-form-field">
                   <label>Customer Name *</label>
                   <input
                     type="text"
-                    required
+                    className={errors.customerName ? "input-error" : ""}
                     placeholder="e.g. Suresh Patel"
                     value={form.customerName}
-                    onChange={(e) =>
-                      setForm({ ...form, customerName: e.target.value })
-                    }
+                    onChange={(e) => updateField("customerName", e.target.value)}
                   />
+                  {errors.customerName && (
+                    <span className="admin-field-error">{errors.customerName}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
@@ -253,9 +275,7 @@ export default function AdminEnquiries() {
                     type="text"
                     placeholder="e.g. Patel Traders"
                     value={form.companyName}
-                    onChange={(e) =>
-                      setForm({ ...form, companyName: e.target.value })
-                    }
+                    onChange={(e) => updateField("companyName", e.target.value)}
                   />
                 </div>
 
@@ -263,30 +283,35 @@ export default function AdminEnquiries() {
                   <label>Phone Number *</label>
                   <input
                     type="text"
-                    required
+                    className={errors.phone ? "input-error" : ""}
                     placeholder="e.g. 9876543210"
                     value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    onChange={(e) => updateField("phone", e.target.value)}
                   />
+                  {errors.phone && (
+                    <span className="admin-field-error">{errors.phone}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Email Address</label>
                   <input
                     type="email"
+                    className={errors.email ? "input-error" : ""}
                     placeholder="client@company.com"
                     value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    onChange={(e) => updateField("email", e.target.value)}
                   />
+                  {errors.email && (
+                    <span className="admin-field-error">{errors.email}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Service Type</label>
                   <select
                     value={form.serviceType}
-                    onChange={(e) =>
-                      setForm({ ...form, serviceType: e.target.value })
-                    }
+                    onChange={(e) => updateField("serviceType", e.target.value)}
                   >
                     <option value="freight_forwarding">Freight Forwarding</option>
                     <option value="customs_clearing">Customs Clearing</option>
@@ -300,7 +325,7 @@ export default function AdminEnquiries() {
                   <label>Status</label>
                   <select
                     value={form.status}
-                    onChange={(e) => setForm({ ...form, status: e.target.value })}
+                    onChange={(e) => updateField("status", e.target.value)}
                   >
                     <option value="pending">Pending</option>
                     <option value="in_progress">In Progress</option>
@@ -314,24 +339,28 @@ export default function AdminEnquiries() {
                   <label>Origin *</label>
                   <input
                     type="text"
-                    required
+                    className={errors.origin ? "input-error" : ""}
                     placeholder="e.g. Nhava Sheva, Mumbai"
                     value={form.origin}
-                    onChange={(e) => setForm({ ...form, origin: e.target.value })}
+                    onChange={(e) => updateField("origin", e.target.value)}
                   />
+                  {errors.origin && (
+                    <span className="admin-field-error">{errors.origin}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Destination *</label>
                   <input
                     type="text"
-                    required
+                    className={errors.destination ? "input-error" : ""}
                     placeholder="e.g. Jebel Ali, Dubai"
                     value={form.destination}
-                    onChange={(e) =>
-                      setForm({ ...form, destination: e.target.value })
-                    }
+                    onChange={(e) => updateField("destination", e.target.value)}
                   />
+                  {errors.destination && (
+                    <span className="admin-field-error">{errors.destination}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field full">
@@ -340,9 +369,7 @@ export default function AdminEnquiries() {
                     type="text"
                     placeholder="e.g. 2x 20ft FCL containers, machinery parts"
                     value={form.cargoDetails}
-                    onChange={(e) =>
-                      setForm({ ...form, cargoDetails: e.target.value })
-                    }
+                    onChange={(e) => updateField("cargoDetails", e.target.value)}
                   />
                 </div>
 
@@ -351,7 +378,7 @@ export default function AdminEnquiries() {
                   <textarea
                     placeholder="Additional requirements or follow-up notes"
                     value={form.notes}
-                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                    onChange={(e) => updateField("notes", e.target.value)}
                   />
                 </div>
               </div>
@@ -507,9 +534,7 @@ export default function AdminEnquiries() {
                 <Phone size={30} />
               </div>
               <h3>No enquiries found</h3>
-              <p>
-                Create a new shipping enquiry using the form above.
-              </p>
+              <p>Create a new shipping enquiry using the form above.</p>
             </div>
           )}
         </div>

@@ -1,5 +1,6 @@
 import Shipment from "../models/Shipment.js";
 import Customer from "../models/Customer.js";
+import { hasMinLength, isValidTrackingNumber } from "../utils/validators.js";
 
 const VALID_MODES = ["sea", "air", "road"];
 const VALID_STATUSES = [
@@ -14,6 +15,31 @@ const generateTrackingNumber = () => {
   const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const randPart = Math.floor(1000 + Math.random() * 9000);
   return `TS-${datePart}-${randPart}`;
+};
+
+const validateShipmentFields = ({
+  trackingNumber,
+  customerName,
+  origin,
+  destination,
+  estimatedDelivery,
+}) => {
+  if (trackingNumber?.trim() && !isValidTrackingNumber(trackingNumber)) {
+    return "Tracking number must be 4-30 alphanumeric characters or hyphens";
+  }
+  if (!hasMinLength(customerName, 2)) {
+    return "Customer / Company name must be at least 2 characters";
+  }
+  if (!hasMinLength(origin, 2) || !hasMinLength(destination, 2)) {
+    return "Origin and destination must be at least 2 characters";
+  }
+  if (origin.trim().toLowerCase() === destination.trim().toLowerCase()) {
+    return "Origin and destination cannot be the same";
+  }
+  if (estimatedDelivery && Number.isNaN(new Date(estimatedDelivery).getTime())) {
+    return "Please enter a valid estimated delivery date";
+  }
+  return null;
 };
 
 export const getShipments = async (req, res) => {
@@ -59,11 +85,15 @@ export const createShipment = async (req, res) => {
       }
     }
 
-    if (!resolvedCustomerName || !origin?.trim() || !destination?.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Customer name, origin, and destination are required",
-      });
+    const validationError = validateShipmentFields({
+      trackingNumber,
+      customerName: resolvedCustomerName,
+      origin,
+      destination,
+      estimatedDelivery,
+    });
+    if (validationError) {
+      return res.status(400).json({ success: false, message: validationError });
     }
 
     const code = trackingNumber?.trim()
@@ -128,21 +158,37 @@ export const updateShipment = async (req, res) => {
       estimatedDelivery,
     } = req.body;
 
+    let resolvedCustomerName =
+      customerName !== undefined ? customerName : shipment.customerName;
+
     if (customerId !== undefined) {
       if (customerId) {
         const customerDoc = await Customer.findById(customerId);
         if (customerDoc) {
           shipment.customer = customerDoc._id;
-          shipment.customerName = customerName?.trim() || customerDoc.companyName;
+          resolvedCustomerName = customerName?.trim() || customerDoc.companyName;
         }
       } else {
         shipment.customer = null;
       }
     }
 
-    if (customerName?.trim()) {
-      shipment.customerName = customerName.trim();
+    const validationError = validateShipmentFields({
+      trackingNumber: "",
+      customerName: resolvedCustomerName,
+      origin: origin !== undefined ? origin : shipment.origin,
+      destination:
+        destination !== undefined ? destination : shipment.destination,
+      estimatedDelivery:
+        estimatedDelivery !== undefined
+          ? estimatedDelivery
+          : shipment.estimatedDelivery,
+    });
+    if (validationError) {
+      return res.status(400).json({ success: false, message: validationError });
     }
+
+    shipment.customerName = resolvedCustomerName.trim();
     if (mode && VALID_MODES.includes(mode)) shipment.mode = mode;
     if (origin !== undefined) shipment.origin = origin.trim();
     if (destination !== undefined) shipment.destination = destination.trim();

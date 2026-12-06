@@ -12,6 +12,7 @@ import {
 
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api } from "../services/api";
+import { validateCustomerForm } from "../utils/validators";
 import "../styles/adminPages.css";
 
 const initialForm = {
@@ -36,6 +37,7 @@ export default function AdminCustomers() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [form, setForm] = useState(initialForm);
+  const [errors, setErrors] = useState({});
   const [feedback, setFeedback] = useState({ type: "", message: "" });
 
   const loadData = async () => {
@@ -57,9 +59,17 @@ export default function AdminCustomers() {
     loadData();
   }, []);
 
+  const updateField = (field, value) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: "" }));
+    }
+  };
+
   const resetForm = () => {
     setEditingId(null);
     setForm(initialForm);
+    setErrors({});
   };
 
   const handleEdit = (customer) => {
@@ -75,6 +85,7 @@ export default function AdminCustomers() {
       address: customer.address || "",
       status: customer.status || "active",
     });
+    setErrors({});
     setShowForm(true);
     setFeedback({ type: "", message: "" });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -83,6 +94,16 @@ export default function AdminCustomers() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setFeedback({ type: "", message: "" });
+
+    const validationErrors = validateCustomerForm(form);
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
+      setFeedback({
+        type: "error",
+        message: "Please fix the highlighted errors before saving.",
+      });
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -207,95 +228,113 @@ export default function AdminCustomers() {
               )}
             </div>
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} noValidate>
               <div className="admin-form-grid">
                 <div className="admin-form-field">
                   <label>Company Name *</label>
                   <input
                     type="text"
-                    required
+                    className={errors.companyName ? "input-error" : ""}
                     placeholder="e.g. Global Exports Pvt Ltd"
                     value={form.companyName}
-                    onChange={(e) =>
-                      setForm({ ...form, companyName: e.target.value })
-                    }
+                    onChange={(e) => updateField("companyName", e.target.value)}
                   />
+                  {errors.companyName && (
+                    <span className="admin-field-error">{errors.companyName}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Contact Person *</label>
                   <input
                     type="text"
-                    required
+                    className={errors.contactPerson ? "input-error" : ""}
                     placeholder="e.g. Amit Verma"
                     value={form.contactPerson}
-                    onChange={(e) =>
-                      setForm({ ...form, contactPerson: e.target.value })
-                    }
+                    onChange={(e) => updateField("contactPerson", e.target.value)}
                   />
+                  {errors.contactPerson && (
+                    <span className="admin-field-error">{errors.contactPerson}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Email Address *</label>
                   <input
                     type="email"
-                    required
+                    className={errors.email ? "input-error" : ""}
                     placeholder="contact@company.com"
                     value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    onChange={(e) => updateField("email", e.target.value)}
                   />
+                  {errors.email && (
+                    <span className="admin-field-error">{errors.email}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Phone Number *</label>
                   <input
                     type="text"
-                    required
+                    className={errors.phone ? "input-error" : ""}
                     placeholder="e.g. 9876543210"
                     value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    onChange={(e) => updateField("phone", e.target.value)}
                   />
+                  {errors.phone && (
+                    <span className="admin-field-error">{errors.phone}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>GST Number</label>
                   <input
                     type="text"
+                    className={errors.gstNumber ? "input-error" : ""}
                     placeholder="e.g. 27ABCDE1234F1Z5"
                     value={form.gstNumber}
                     onChange={(e) =>
-                      setForm({ ...form, gstNumber: e.target.value })
+                      updateField("gstNumber", e.target.value.toUpperCase())
                     }
                   />
+                  {errors.gstNumber && (
+                    <span className="admin-field-error">{errors.gstNumber}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>City</label>
                   <input
                     type="text"
+                    className={errors.city ? "input-error" : ""}
                     placeholder="e.g. Mumbai"
                     value={form.city}
-                    onChange={(e) => setForm({ ...form, city: e.target.value })}
+                    onChange={(e) => updateField("city", e.target.value)}
                   />
+                  {errors.city && (
+                    <span className="admin-field-error">{errors.city}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Country</label>
                   <input
                     type="text"
+                    className={errors.country ? "input-error" : ""}
                     placeholder="India"
                     value={form.country}
-                    onChange={(e) =>
-                      setForm({ ...form, country: e.target.value })
-                    }
+                    onChange={(e) => updateField("country", e.target.value)}
                   />
+                  {errors.country && (
+                    <span className="admin-field-error">{errors.country}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Status</label>
                   <select
                     value={form.status}
-                    onChange={(e) => setForm({ ...form, status: e.target.value })}
+                    onChange={(e) => updateField("status", e.target.value)}
                   >
                     <option value="active">Active</option>
                     <option value="inactive">Inactive</option>
@@ -307,9 +346,7 @@ export default function AdminCustomers() {
                   <textarea
                     placeholder="Office or warehouse address"
                     value={form.address}
-                    onChange={(e) =>
-                      setForm({ ...form, address: e.target.value })
-                    }
+                    onChange={(e) => updateField("address", e.target.value)}
                   />
                 </div>
               </div>
@@ -448,9 +485,7 @@ export default function AdminCustomers() {
                 <Building2 size={30} />
               </div>
               <h3>No customers found</h3>
-              <p>
-                Add your first shipping customer using the form above.
-              </p>
+              <p>Add your first shipping customer using the form above.</p>
             </div>
           )}
         </div>

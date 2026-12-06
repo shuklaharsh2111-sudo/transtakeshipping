@@ -1,4 +1,10 @@
 import Enquiry from "../models/Enquiry.js";
+import {
+  hasMinLength,
+  isValidEmail,
+  isValidPhone,
+  normalizePhone,
+} from "../utils/validators.js";
 
 const VALID_SERVICES = [
   "freight_forwarding",
@@ -16,6 +22,31 @@ const VALID_STATUSES = [
   "closed",
 ];
 
+const validateEnquiryFields = ({
+  customerName,
+  phone,
+  email,
+  origin,
+  destination,
+}) => {
+  if (!hasMinLength(customerName, 2)) {
+    return "Customer name must be at least 2 characters";
+  }
+  if (!isValidPhone(phone)) {
+    return "Please enter a valid 10 to 15 digit phone number";
+  }
+  if (email?.trim() && !isValidEmail(email)) {
+    return "Please enter a valid email address";
+  }
+  if (!hasMinLength(origin, 2) || !hasMinLength(destination, 2)) {
+    return "Origin and destination must be at least 2 characters";
+  }
+  if (origin.trim().toLowerCase() === destination.trim().toLowerCase()) {
+    return "Origin and destination cannot be the same";
+  }
+  return null;
+};
+
 export const getEnquiries = async (req, res) => {
   try {
     const enquiries = await Enquiry.find().sort({ createdAt: -1 });
@@ -31,6 +62,11 @@ export const getEnquiries = async (req, res) => {
 
 export const createEnquiry = async (req, res) => {
   try {
+    const validationError = validateEnquiryFields(req.body);
+    if (validationError) {
+      return res.status(400).json({ success: false, message: validationError });
+    }
+
     const {
       customerName,
       companyName,
@@ -44,18 +80,11 @@ export const createEnquiry = async (req, res) => {
       notes,
     } = req.body;
 
-    if (!customerName?.trim() || !phone?.trim() || !origin?.trim() || !destination?.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Customer name, phone, origin, and destination are required",
-      });
-    }
-
     const enquiry = await Enquiry.create({
       customerName: customerName.trim(),
       companyName: companyName?.trim() || "",
       email: email?.toLowerCase().trim() || "",
-      phone: phone.trim(),
+      phone: normalizePhone(phone),
       serviceType: VALID_SERVICES.includes(serviceType)
         ? serviceType
         : "freight_forwarding",
@@ -91,6 +120,25 @@ export const updateEnquiry = async (req, res) => {
       });
     }
 
+    const merged = {
+      customerName:
+        req.body.customerName !== undefined
+          ? req.body.customerName
+          : enquiry.customerName,
+      phone: req.body.phone !== undefined ? req.body.phone : enquiry.phone,
+      email: req.body.email !== undefined ? req.body.email : enquiry.email,
+      origin: req.body.origin !== undefined ? req.body.origin : enquiry.origin,
+      destination:
+        req.body.destination !== undefined
+          ? req.body.destination
+          : enquiry.destination,
+    };
+
+    const validationError = validateEnquiryFields(merged);
+    if (validationError) {
+      return res.status(400).json({ success: false, message: validationError });
+    }
+
     const {
       customerName,
       companyName,
@@ -104,26 +152,10 @@ export const updateEnquiry = async (req, res) => {
       notes,
     } = req.body;
 
-    if (customerName !== undefined) {
-      if (!customerName.trim()) {
-        return res.status(400).json({
-          success: false,
-          message: "Customer name cannot be empty",
-        });
-      }
-      enquiry.customerName = customerName.trim();
-    }
+    if (customerName !== undefined) enquiry.customerName = customerName.trim();
     if (companyName !== undefined) enquiry.companyName = companyName.trim();
     if (email !== undefined) enquiry.email = email.toLowerCase().trim();
-    if (phone !== undefined) {
-      if (!phone.trim()) {
-        return res.status(400).json({
-          success: false,
-          message: "Phone cannot be empty",
-        });
-      }
-      enquiry.phone = phone.trim();
-    }
+    if (phone !== undefined) enquiry.phone = normalizePhone(phone);
     if (serviceType && VALID_SERVICES.includes(serviceType)) {
       enquiry.serviceType = serviceType;
     }

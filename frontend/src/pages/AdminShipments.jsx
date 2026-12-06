@@ -12,6 +12,7 @@ import {
 
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api } from "../services/api";
+import { validateShipmentForm } from "../utils/validators";
 import "../styles/adminPages.css";
 
 const initialForm = {
@@ -38,6 +39,7 @@ export default function AdminShipments() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [form, setForm] = useState(initialForm);
+  const [errors, setErrors] = useState({});
   const [feedback, setFeedback] = useState({ type: "", message: "" });
 
   const loadData = async () => {
@@ -61,9 +63,17 @@ export default function AdminShipments() {
     loadData();
   }, []);
 
+  const updateField = (field, value) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: "" }));
+    }
+  };
+
   const resetForm = () => {
     setEditingId(null);
     setForm(initialForm);
+    setErrors({});
   };
 
   const handleEdit = (shipment) => {
@@ -82,6 +92,7 @@ export default function AdminShipments() {
         ? new Date(shipment.estimatedDelivery).toISOString().slice(0, 10)
         : "",
     });
+    setErrors({});
     setShowForm(true);
     setFeedback({ type: "", message: "" });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -94,11 +105,24 @@ export default function AdminShipments() {
       customerId,
       customerName: selected ? selected.companyName : prev.customerName,
     }));
+    if (selected && errors.customerName) {
+      setErrors((prev) => ({ ...prev, customerName: "" }));
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setFeedback({ type: "", message: "" });
+
+    const validationErrors = validateShipmentForm(form, Boolean(editingId));
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
+      setFeedback({
+        type: "error",
+        message: "Please fix the highlighted errors before saving.",
+      });
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -237,19 +261,25 @@ export default function AdminShipments() {
               )}
             </div>
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} noValidate>
               <div className="admin-form-grid">
                 <div className="admin-form-field">
                   <label>Tracking Number (optional)</label>
                   <input
                     type="text"
                     disabled={Boolean(editingId)}
+                    className={errors.trackingNumber ? "input-error" : ""}
                     placeholder="Auto-generated if left blank"
                     value={form.trackingNumber}
                     onChange={(e) =>
-                      setForm({ ...form, trackingNumber: e.target.value })
+                      updateField("trackingNumber", e.target.value.toUpperCase())
                     }
                   />
+                  {errors.trackingNumber && (
+                    <span className="admin-field-error">
+                      {errors.trackingNumber}
+                    </span>
+                  )}
                 </div>
 
                 {customers.length > 0 && (
@@ -273,20 +303,21 @@ export default function AdminShipments() {
                   <label>Customer / Company Name *</label>
                   <input
                     type="text"
-                    required
+                    className={errors.customerName ? "input-error" : ""}
                     placeholder="e.g. Global Exports Pvt Ltd"
                     value={form.customerName}
-                    onChange={(e) =>
-                      setForm({ ...form, customerName: e.target.value })
-                    }
+                    onChange={(e) => updateField("customerName", e.target.value)}
                   />
+                  {errors.customerName && (
+                    <span className="admin-field-error">{errors.customerName}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Shipping Mode</label>
                   <select
                     value={form.mode}
-                    onChange={(e) => setForm({ ...form, mode: e.target.value })}
+                    onChange={(e) => updateField("mode", e.target.value)}
                   >
                     <option value="sea">Sea Freight</option>
                     <option value="air">Air Freight</option>
@@ -298,24 +329,28 @@ export default function AdminShipments() {
                   <label>Origin Port / City *</label>
                   <input
                     type="text"
-                    required
+                    className={errors.origin ? "input-error" : ""}
                     placeholder="e.g. Mundra Port"
                     value={form.origin}
-                    onChange={(e) => setForm({ ...form, origin: e.target.value })}
+                    onChange={(e) => updateField("origin", e.target.value)}
                   />
+                  {errors.origin && (
+                    <span className="admin-field-error">{errors.origin}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Destination Port / City *</label>
                   <input
                     type="text"
-                    required
+                    className={errors.destination ? "input-error" : ""}
                     placeholder="e.g. Rotterdam"
                     value={form.destination}
-                    onChange={(e) =>
-                      setForm({ ...form, destination: e.target.value })
-                    }
+                    onChange={(e) => updateField("destination", e.target.value)}
                   />
+                  {errors.destination && (
+                    <span className="admin-field-error">{errors.destination}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
@@ -324,7 +359,7 @@ export default function AdminShipments() {
                     type="text"
                     placeholder="e.g. 12,500 kg / 1x 40ft"
                     value={form.weight}
-                    onChange={(e) => setForm({ ...form, weight: e.target.value })}
+                    onChange={(e) => updateField("weight", e.target.value)}
                   />
                 </div>
 
@@ -332,18 +367,24 @@ export default function AdminShipments() {
                   <label>Estimated Delivery</label>
                   <input
                     type="date"
+                    className={errors.estimatedDelivery ? "input-error" : ""}
                     value={form.estimatedDelivery}
                     onChange={(e) =>
-                      setForm({ ...form, estimatedDelivery: e.target.value })
+                      updateField("estimatedDelivery", e.target.value)
                     }
                   />
+                  {errors.estimatedDelivery && (
+                    <span className="admin-field-error">
+                      {errors.estimatedDelivery}
+                    </span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Status</label>
                   <select
                     value={form.status}
-                    onChange={(e) => setForm({ ...form, status: e.target.value })}
+                    onChange={(e) => updateField("status", e.target.value)}
                   >
                     <option value="booked">Booked</option>
                     <option value="in_transit">In Transit</option>
@@ -359,7 +400,7 @@ export default function AdminShipments() {
                     placeholder="Describe goods, HS code, or container details"
                     value={form.cargoDescription}
                     onChange={(e) =>
-                      setForm({ ...form, cargoDescription: e.target.value })
+                      updateField("cargoDescription", e.target.value)
                     }
                   />
                 </div>
@@ -526,9 +567,7 @@ export default function AdminShipments() {
                 <Ship size={30} />
               </div>
               <h3>No shipments found</h3>
-              <p>
-                Book your first shipment using the form above.
-              </p>
+              <p>Book your first shipment using the form above.</p>
             </div>
           )}
         </div>

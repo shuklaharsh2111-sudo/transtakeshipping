@@ -13,6 +13,7 @@ import {
 
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api } from "../services/api";
+import { validateEmployeeForm } from "../utils/validators";
 import "../styles/AdminEmployees.css";
 import "../styles/adminPages.css";
 
@@ -41,6 +42,7 @@ export default function AdminEmployees() {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [form, setForm] = useState(initialForm);
+  const [errors, setErrors] = useState({});
   const [feedback, setFeedback] = useState({ type: "", message: "" });
 
   const loadData = async () => {
@@ -62,9 +64,32 @@ export default function AdminEmployees() {
     loadData();
   }, []);
 
+  const updateField = (field, value) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: "" }));
+    }
+  };
+
+  const resetForm = () => {
+    setForm(initialForm);
+    setErrors({});
+    setShowPassword(false);
+  };
+
   const handleCreateEmployee = async (e) => {
     e.preventDefault();
     setFeedback({ type: "", message: "" });
+
+    const validationErrors = validateEmployeeForm(form);
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
+      setFeedback({
+        type: "error",
+        message: "Please fix the highlighted errors before submitting.",
+      });
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -73,8 +98,7 @@ export default function AdminEmployees() {
         body: JSON.stringify(form),
       });
 
-      setForm(initialForm);
-      setShowPassword(false);
+      resetForm();
       setFeedback({
         type: "success",
         message: res.message || "Employee created successfully",
@@ -181,65 +205,78 @@ export default function AdminEmployees() {
               </div>
             </div>
 
-            <form onSubmit={handleCreateEmployee}>
+            <form onSubmit={handleCreateEmployee} noValidate>
               <div className="admin-form-grid">
                 <div className="admin-form-field">
                   <label>Full Name *</label>
                   <input
                     type="text"
-                    required
+                    className={errors.name ? "input-error" : ""}
                     placeholder="e.g. Rahul Sharma"
                     value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    onChange={(e) => updateField("name", e.target.value)}
                   />
+                  {errors.name && (
+                    <span className="admin-field-error">{errors.name}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Email Address *</label>
                   <input
                     type="email"
-                    required
+                    className={errors.email ? "input-error" : ""}
                     placeholder="employee@transtake.com"
                     value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    onChange={(e) => updateField("email", e.target.value)}
                   />
+                  {errors.email && (
+                    <span className="admin-field-error">{errors.email}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Contact Number *</label>
                   <input
                     type="text"
-                    required
+                    className={errors.contact ? "input-error" : ""}
                     placeholder="e.g. 9876543210"
                     value={form.contact}
-                    onChange={(e) => setForm({ ...form, contact: e.target.value })}
+                    onChange={(e) => updateField("contact", e.target.value)}
                   />
+                  {errors.contact && (
+                    <span className="admin-field-error">{errors.contact}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field">
                   <label>Role *</label>
                   <select
+                    className={errors.role ? "input-error" : ""}
                     value={form.role}
-                    onChange={(e) => setForm({ ...form, role: e.target.value })}
+                    onChange={(e) => updateField("role", e.target.value)}
                   >
                     <option value="telecaller">Telecaller</option>
                     <option value="finance">Finance</option>
                     <option value="customer_service">Customer Service</option>
                   </select>
+                  {errors.role && (
+                    <span className="admin-field-error">{errors.role}</span>
+                  )}
                 </div>
 
                 <div className="admin-form-field full">
-                  <label>Password * (minimum 8 characters)</label>
-                  <div className="admin-password-input">
+                  <label>Password * (min 8 chars, include letter &amp; number)</label>
+                  <div
+                    className={`admin-password-input ${
+                      errors.password ? "input-error" : ""
+                    }`}
+                  >
                     <input
                       type={showPassword ? "text" : "password"}
-                      required
-                      minLength={8}
                       placeholder="Enter initial login password"
                       value={form.password}
-                      onChange={(e) =>
-                        setForm({ ...form, password: e.target.value })
-                      }
+                      onChange={(e) => updateField("password", e.target.value)}
                     />
                     <button
                       type="button"
@@ -250,6 +287,9 @@ export default function AdminEmployees() {
                       {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                     </button>
                   </div>
+                  {errors.password && (
+                    <span className="admin-field-error">{errors.password}</span>
+                  )}
                 </div>
               </div>
 
@@ -257,7 +297,7 @@ export default function AdminEmployees() {
                 <button
                   type="button"
                   className="admin-secondary-btn"
-                  onClick={() => setForm(initialForm)}
+                  onClick={resetForm}
                 >
                   Clear
                 </button>

@@ -200,6 +200,29 @@
   color: #ed783c;
 }
 
+.admin-form-field input.input-error,
+.admin-form-field select.input-error,
+.admin-form-field textarea.input-error,
+.admin-password-input.input-error {
+  border-color: #d93829;
+  background: #fffafa;
+}
+
+.admin-form-field input.input-error:focus,
+.admin-form-field select.input-error:focus,
+.admin-form-field textarea.input-error:focus,
+.admin-password-input.input-error:focus-within {
+  border-color: #d93829;
+  box-shadow: 0 0 0 3px rgba(217, 56, 41, 0.12);
+}
+
+.admin-field-error {
+  color: #c3422c;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
 .admin-card {
   background: #ffffff;
   border: 1px solid #e5e9f0;
