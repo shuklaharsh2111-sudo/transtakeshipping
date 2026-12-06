@@ -90,6 +90,7 @@ export const getMe = async (req, res) => {
             email: req.user.email,
             contact: req.user.contact,
             role: req.user.role,
+            status: req.user.status,
         },
     });
 };
@@ -199,6 +200,51 @@ export const getUsers = async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "Unable to fetch employees",
+        });
+    }
+};
+
+// ADMIN TOGGLE EMPLOYEE STATUS
+export const toggleUserStatus = async (req, res) => {
+    try {
+        const user = await User.findById(req.params.id);
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "Employee not found",
+            });
+        }
+
+        if (user.role === "admin") {
+            return res.status(400).json({
+                success: false,
+                message: "Cannot deactivate admin account",
+            });
+        }
+
+        user.status = user.status === "active" ? "inactive" : "active";
+        await user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: `Employee marked as ${user.status}`,
+            user: {
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                contact: user.contact,
+                role: user.role,
+                status: user.status,
+                createdAt: user.createdAt,
+            },
+        });
+    } catch (error) {
+        console.error("Toggle User Status Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to update employee status",
         });
     }
 };

@@ -60,14 +60,20 @@ const roleContent = {
 
 export default function Dashboard() {
   const [user, setUser] = useState(null);
+  const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
 
-    api("/auth/me")
-      .then((data) => {
-        if (active) setUser(data.user);
+    Promise.all([
+      api("/auth/me"),
+      api("/dashboard/overview").catch(() => null),
+    ])
+      .then(([meData, overviewData]) => {
+        if (!active) return;
+        setUser(meData.user);
+        if (overviewData) setOverview(overviewData);
       })
       .catch((error) => {
         console.error("Unable to load user:", error);
@@ -94,7 +100,21 @@ export default function Dashboard() {
     return null;
   }
 
-  const content = roleContent[user.role] || roleContent.admin;
+  const baseContent = roleContent[user.role] || roleContent.admin;
+  const stats = overview?.stats;
+  const recentActivity = overview?.recentActivity || [];
+
+  const cards =
+    user.role === "admin" && stats
+      ? [
+          { title: "Total Employees", value: stats.totalEmployees, icon: Users },
+          { title: "Total Customers", value: stats.totalCustomers, icon: Users },
+          { title: "Active Shipments", value: stats.activeShipments, icon: Package },
+          { title: "Pending Enquiries", value: stats.pendingEnquiries, icon: FileText },
+        ]
+      : baseContent.cards;
+
+  const content = { ...baseContent, cards };
 
   return (
     <DashboardLayout user={user}>
@@ -158,7 +178,9 @@ export default function Dashboard() {
                 <div className="stat-value">{card.value}</div>
                 <div className="stat-title">{card.title}</div>
                 <div className="stat-caption">
-                  Data will appear when records are added
+                  {card.value === "—"
+                    ? "Data will appear when records are added"
+                    : "Updated live from workspace records"}
                 </div>
               </div>
             );
@@ -175,15 +197,37 @@ export default function Dashboard() {
               <Activity size={20} />
             </div>
 
-            <div className="empty-state">
-              <div className="empty-state-icon">
-                <Activity size={25} />
+            {recentActivity.length > 0 ? (
+              <div className="recent-activity-list">
+                {recentActivity.map((item) => (
+                  <div className="activity-item" key={item.id}>
+                    <div className="activity-left">
+                      <span className="activity-badge">{item.type}</span>
+                      <div className="activity-info">
+                        <strong>{item.title}</strong>
+                        <span>{item.meta}</span>
+                      </div>
+                    </div>
+                    <span className="activity-time">
+                      {new Date(item.createdAt).toLocaleDateString("en-IN", {
+                        day: "2-digit",
+                        month: "short",
+                      })}
+                    </span>
+                  </div>
+                ))}
               </div>
-              <strong>No activity yet</strong>
-              <p>
-                Recent updates and activities will appear here.
-              </p>
-            </div>
+            ) : (
+              <div className="empty-state">
+                <div className="empty-state-icon">
+                  <Activity size={25} />
+                </div>
+                <strong>No activity yet</strong>
+                <p>
+                  Recent updates and activities will appear here.
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="dashboard-panel quick-panel">

@@ -1,0 +1,519 @@
+import { useEffect, useState } from "react";
+import {
+  Phone,
+  Plus,
+  Search,
+  RefreshCw,
+  Pencil,
+  Trash2,
+  X,
+  ChevronUp,
+} from "lucide-react";
+
+import DashboardLayout from "../layouts/DashboardLayout";
+import { api } from "../services/api";
+import "../styles/adminPages.css";
+
+const serviceLabels = {
+  freight_forwarding: "Freight Forwarding",
+  customs_clearing: "Customs Clearing",
+  air_freight: "Air Freight",
+  sea_freight: "Sea Freight",
+  warehousing: "Warehousing",
+};
+
+const initialForm = {
+  customerName: "",
+  companyName: "",
+  email: "",
+  phone: "",
+  serviceType: "freight_forwarding",
+  origin: "",
+  destination: "",
+  cargoDetails: "",
+  status: "pending",
+  notes: "",
+};
+
+export default function AdminEnquiries() {
+  const [user, setUser] = useState(null);
+  const [enquiries, setEnquiries] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [showForm, setShowForm] = useState(true);
+  const [editingId, setEditingId] = useState(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [form, setForm] = useState(initialForm);
+  const [feedback, setFeedback] = useState({ type: "", message: "" });
+
+  const loadData = async () => {
+    try {
+      const [meRes, enqRes] = await Promise.all([
+        api("/auth/me"),
+        api("/enquiries"),
+      ]);
+      setUser(meRes.user);
+      setEnquiries(enqRes.enquiries || []);
+    } catch (error) {
+      setFeedback({ type: "error", message: error.message });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setForm(initialForm);
+  };
+
+  const handleEdit = (enquiry) => {
+    setEditingId(enquiry._id);
+    setForm({
+      customerName: enquiry.customerName || "",
+      companyName: enquiry.companyName || "",
+      email: enquiry.email || "",
+      phone: enquiry.phone || "",
+      serviceType: enquiry.serviceType || "freight_forwarding",
+      origin: enquiry.origin || "",
+      destination: enquiry.destination || "",
+      cargoDetails: enquiry.cargoDetails || "",
+      status: enquiry.status || "pending",
+      notes: enquiry.notes || "",
+    });
+    setShowForm(true);
+    setFeedback({ type: "", message: "" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setFeedback({ type: "", message: "" });
+
+    try {
+      setSubmitting(true);
+      const endpoint = editingId ? `/enquiries/${editingId}` : "/enquiries";
+      const method = editingId ? "PUT" : "POST";
+
+      const res = await api(endpoint, {
+        method,
+        body: JSON.stringify(form),
+      });
+
+      resetForm();
+      setFeedback({ type: "success", message: res.message });
+
+      const enqRes = await api("/enquiries");
+      setEnquiries(enqRes.enquiries || []);
+    } catch (error) {
+      setFeedback({ type: "error", message: error.message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStatusChange = async (id, newStatus) => {
+    try {
+      const res = await api(`/enquiries/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({ status: newStatus }),
+      });
+      setEnquiries((prev) =>
+        prev.map((item) => (item._id === id ? res.enquiry : item))
+      );
+      setFeedback({ type: "success", message: res.message });
+    } catch (error) {
+      setFeedback({ type: "error", message: error.message });
+    }
+  };
+
+  const handleDelete = async (id) => {
+    try {
+      const res = await api(`/enquiries/${id}`, { method: "DELETE" });
+      setEnquiries((prev) => prev.filter((item) => item._id !== id));
+      if (editingId === id) resetForm();
+      setFeedback({ type: "success", message: res.message });
+    } catch (error) {
+      setFeedback({ type: "error", message: error.message });
+    }
+  };
+
+  const filteredEnquiries = enquiries.filter((item) => {
+    const matchesStatus = statusFilter === "all" || item.status === statusFilter;
+    const q = search.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      item.customerName?.toLowerCase().includes(q) ||
+      item.companyName?.toLowerCase().includes(q) ||
+      item.phone?.toLowerCase().includes(q) ||
+      item.origin?.toLowerCase().includes(q) ||
+      item.destination?.toLowerCase().includes(q);
+    return matchesStatus && matchesSearch;
+  });
+
+  if (loading) {
+    return (
+      <div className="loading-screen">
+        <div className="loader"></div>
+        <p>Loading enquiries...</p>
+      </div>
+    );
+  }
+
+  return (
+    <DashboardLayout user={user}>
+      <div className="admin-page">
+        <div className="admin-page-header">
+          <div className="admin-page-heading">
+            <div className="admin-page-icon">
+              <Phone size={23} />
+            </div>
+            <div>
+              <h1>Enquiries</h1>
+              <p>Track freight quotes, customs clearing leads, and follow-ups.</p>
+            </div>
+          </div>
+
+          <div className="admin-header-actions">
+            <button
+              className="admin-secondary-btn"
+              type="button"
+              onClick={loadData}
+            >
+              <RefreshCw size={16} />
+              <span>Refresh</span>
+            </button>
+            <button
+              className="admin-primary-btn"
+              type="button"
+              onClick={() => {
+                if (editingId) resetForm();
+                setShowForm((prev) => !prev);
+              }}
+            >
+              {showForm ? <ChevronUp size={18} /> : <Plus size={18} />}
+              <span>{showForm ? "Hide Form" : "New Enquiry"}</span>
+            </button>
+          </div>
+        </div>
+
+        {feedback.message && (
+          <div className={`admin-alert admin-alert-${feedback.type || "success"}`}>
+            <span>{feedback.message}</span>
+            <button
+              type="button"
+              className="admin-alert-close"
+              onClick={() => setFeedback({ type: "", message: "" })}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
+        {showForm && (
+          <div className="admin-form-card">
+            <div className="admin-form-card-header">
+              <div>
+                <h2>{editingId ? "Edit Enquiry" : "Add New Enquiry"}</h2>
+                <p>Record client shipping requirement, route, and service details.</p>
+              </div>
+              {editingId && (
+                <button
+                  type="button"
+                  className="admin-secondary-btn"
+                  onClick={resetForm}
+                >
+                  Cancel Edit
+                </button>
+              )}
+            </div>
+
+            <form onSubmit={handleSubmit}>
+              <div className="admin-form-grid">
+                <div className="admin-form-field">
+                  <label>Customer Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Suresh Patel"
+                    value={form.customerName}
+                    onChange={(e) =>
+                      setForm({ ...form, customerName: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="admin-form-field">
+                  <label>Company Name</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Patel Traders"
+                    value={form.companyName}
+                    onChange={(e) =>
+                      setForm({ ...form, companyName: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="admin-form-field">
+                  <label>Phone Number *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 9876543210"
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  />
+                </div>
+
+                <div className="admin-form-field">
+                  <label>Email Address</label>
+                  <input
+                    type="email"
+                    placeholder="client@company.com"
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  />
+                </div>
+
+                <div className="admin-form-field">
+                  <label>Service Type</label>
+                  <select
+                    value={form.serviceType}
+                    onChange={(e) =>
+                      setForm({ ...form, serviceType: e.target.value })
+                    }
+                  >
+                    <option value="freight_forwarding">Freight Forwarding</option>
+                    <option value="customs_clearing">Customs Clearing</option>
+                    <option value="air_freight">Air Freight</option>
+                    <option value="sea_freight">Sea Freight</option>
+                    <option value="warehousing">Warehousing</option>
+                  </select>
+                </div>
+
+                <div className="admin-form-field">
+                  <label>Status</label>
+                  <select
+                    value={form.status}
+                    onChange={(e) => setForm({ ...form, status: e.target.value })}
+                  >
+                    <option value="pending">Pending</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="quoted">Quoted</option>
+                    <option value="converted">Converted</option>
+                    <option value="closed">Closed</option>
+                  </select>
+                </div>
+
+                <div className="admin-form-field">
+                  <label>Origin *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Nhava Sheva, Mumbai"
+                    value={form.origin}
+                    onChange={(e) => setForm({ ...form, origin: e.target.value })}
+                  />
+                </div>
+
+                <div className="admin-form-field">
+                  <label>Destination *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Jebel Ali, Dubai"
+                    value={form.destination}
+                    onChange={(e) =>
+                      setForm({ ...form, destination: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="admin-form-field full">
+                  <label>Cargo Details</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 2x 20ft FCL containers, machinery parts"
+                    value={form.cargoDetails}
+                    onChange={(e) =>
+                      setForm({ ...form, cargoDetails: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="admin-form-field full">
+                  <label>Notes</label>
+                  <textarea
+                    placeholder="Additional requirements or follow-up notes"
+                    value={form.notes}
+                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="admin-form-actions">
+                <button
+                  type="button"
+                  className="admin-secondary-btn"
+                  onClick={resetForm}
+                >
+                  Clear
+                </button>
+                <button
+                  type="submit"
+                  className="admin-primary-btn"
+                  disabled={submitting}
+                >
+                  <Plus size={17} />
+                  <span>
+                    {submitting
+                      ? "Saving..."
+                      : editingId
+                      ? "Update Enquiry"
+                      : "Save Enquiry"}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        <div className="admin-card">
+          <div className="admin-toolbar">
+            <div className="admin-toolbar-left">
+              <div className="admin-search-box">
+                <Search size={16} />
+                <input
+                  type="text"
+                  placeholder="Search customer, phone, origin or destination..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+
+              <select
+                className="admin-filter-select"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                <option value="all">All Status</option>
+                <option value="pending">Pending</option>
+                <option value="in_progress">In Progress</option>
+                <option value="quoted">Quoted</option>
+                <option value="converted">Converted</option>
+                <option value="closed">Closed</option>
+              </select>
+            </div>
+
+            <span className="admin-count-pill">
+              {filteredEnquiries.length} Enquir
+              {filteredEnquiries.length === 1 ? "y" : "ies"}
+            </span>
+          </div>
+
+          {filteredEnquiries.length > 0 ? (
+            <div className="admin-table-wrapper">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>Client</th>
+                    <th>Contact</th>
+                    <th>Service</th>
+                    <th>Route</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredEnquiries.map((enquiry) => (
+                    <tr key={enquiry._id}>
+                      <td>
+                        <span className="admin-cell-title">
+                          {enquiry.customerName}
+                        </span>
+                        <span className="admin-cell-sub">
+                          {enquiry.companyName || "Individual"}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="admin-cell-title">{enquiry.phone}</span>
+                        <span className="admin-cell-sub">
+                          {enquiry.email || "No email"}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="admin-badge badge-role">
+                          {serviceLabels[enquiry.serviceType] || enquiry.serviceType}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="admin-cell-title">
+                          {enquiry.origin} → {enquiry.destination}
+                        </span>
+                        {enquiry.cargoDetails && (
+                          <span className="admin-cell-sub">
+                            {enquiry.cargoDetails}
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <select
+                          className="admin-inline-select"
+                          value={enquiry.status}
+                          onChange={(e) =>
+                            handleStatusChange(enquiry._id, e.target.value)
+                          }
+                        >
+                          <option value="pending">Pending</option>
+                          <option value="in_progress">In Progress</option>
+                          <option value="quoted">Quoted</option>
+                          <option value="converted">Converted</option>
+                          <option value="closed">Closed</option>
+                        </select>
+                      </td>
+                      <td>
+                        <div className="admin-row-actions">
+                          <button
+                            type="button"
+                            className="admin-icon-btn"
+                            title="Edit enquiry"
+                            onClick={() => handleEdit(enquiry)}
+                          >
+                            <Pencil size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-icon-btn danger"
+                            title="Delete enquiry"
+                            onClick={() => handleDelete(enquiry._id)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="admin-empty-box">
+              <div className="admin-empty-icon">
+                <Phone size={30} />
+              </div>
+              <h3>No enquiries found</h3>
+              <p>
+                Create a new shipping enquiry using the form above.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </DashboardLayout>
+  );
+}

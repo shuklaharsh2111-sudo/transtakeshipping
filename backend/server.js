@@ -9,6 +9,10 @@ import { fileURLToPath } from "url";
 import connectDB from "./config/db.js";
 import createAdmin from "./utils/createAdmin.js";
 import authRoutes from "./routes/authRoutes.js";
+import customerRoutes from "./routes/customerRoutes.js";
+import enquiryRoutes from "./routes/enquiryRoutes.js";
+import shipmentRoutes from "./routes/shipmentRoutes.js";
+import dashboardRoutes from "./routes/dashboardRoutes.js";
 
 // Load environment variables
 const __filename = fileURLToPath(import.meta.url);
@@ -35,6 +39,10 @@ app.get("/api/health", (req, res) => {
 
 // API Routes
 app.use("/api/auth", authRoutes);
+app.use("/api/customers", customerRoutes);
+app.use("/api/enquiries", enquiryRoutes);
+app.use("/api/shipments", shipmentRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 
 // React Frontend Build Path
 const frontendPath = path.resolve(__dirname, "../frontend/dist");

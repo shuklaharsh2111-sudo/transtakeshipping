@@ -1,77 +1,385 @@
-
 import { useEffect, useState } from "react";
-import { Users, UserPlus } from "lucide-react";
+import {
+  Users,
+  UserPlus,
+  Search,
+  RefreshCw,
+  X,
+  Power,
+  Eye,
+  EyeOff,
+  ChevronUp,
+} from "lucide-react";
 
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api } from "../services/api";
-
 import "../styles/AdminEmployees.css";
+import "../styles/adminPages.css";
+
+const roleLabels = {
+  admin: "Administrator",
+  telecaller: "Telecaller",
+  finance: "Finance",
+  customer_service: "Customer Service",
+};
+
+const initialForm = {
+  name: "",
+  email: "",
+  contact: "",
+  password: "",
+  role: "telecaller",
+};
 
 export default function AdminEmployees() {
   const [user, setUser] = useState(null);
+  const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [showForm, setShowForm] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [form, setForm] = useState(initialForm);
+  const [feedback, setFeedback] = useState({ type: "", message: "" });
+
+  const loadData = async () => {
+    try {
+      const [meRes, usersRes] = await Promise.all([
+        api("/auth/me"),
+        api("/auth/users"),
+      ]);
+      setUser(meRes.user);
+      setEmployees(usersRes.users || []);
+    } catch (error) {
+      setFeedback({ type: "error", message: error.message });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchUser = async () => {
-      try {
-        const response = await api("/auth/me");
-        setUser(response.user);
-      } catch (error) {
-        console.error("User fetch error:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchUser();
+    loadData();
   }, []);
+
+  const handleCreateEmployee = async (e) => {
+    e.preventDefault();
+    setFeedback({ type: "", message: "" });
+
+    try {
+      setSubmitting(true);
+      const res = await api("/auth/users", {
+        method: "POST",
+        body: JSON.stringify(form),
+      });
+
+      setForm(initialForm);
+      setShowPassword(false);
+      setFeedback({
+        type: "success",
+        message: res.message || "Employee created successfully",
+      });
+
+      const usersRes = await api("/auth/users");
+      setEmployees(usersRes.users || []);
+    } catch (error) {
+      setFeedback({ type: "error", message: error.message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleStatus = async (emp) => {
+    if (emp.role === "admin") return;
+
+    try {
+      const res = await api(`/auth/users/${emp._id}/status`, {
+        method: "PATCH",
+      });
+      setEmployees((prev) =>
+        prev.map((item) => (item._id === emp._id ? res.user : item))
+      );
+      setFeedback({ type: "success", message: res.message });
+    } catch (error) {
+      setFeedback({ type: "error", message: error.message });
+    }
+  };
+
+  const filteredEmployees = employees.filter((emp) => {
+    const matchesRole = roleFilter === "all" || emp.role === roleFilter;
+    const q = search.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      emp.name?.toLowerCase().includes(q) ||
+      emp.email?.toLowerCase().includes(q) ||
+      emp.contact?.toLowerCase().includes(q);
+    return matchesRole && matchesSearch;
+  });
 
   if (loading) {
     return (
-      <div className="employees-loading">
-        Loading employees page...
+      <div className="loading-screen">
+        <div className="loader"></div>
+        <p>Loading employees...</p>
       </div>
     );
   }
 
   return (
     <DashboardLayout user={user}>
-      <div className="employees-page">
-
-        <div className="employees-header">
-          <div className="employees-heading">
-            <div className="employees-icon">
+      <div className="admin-page">
+        <div className="admin-page-header">
+          <div className="admin-page-heading">
+            <div className="admin-page-icon">
               <Users size={23} />
             </div>
-
             <div>
               <h1>Employees</h1>
-              <p>Manage your company employees and their roles.</p>
+              <p>Create employee accounts and manage their workspace roles.</p>
             </div>
           </div>
 
-          <button
-            className="add-employee-button"
-            type="button"
-          >
-            <UserPlus size={19} />
-            <span>Add New Employee</span>
-          </button>
+          <div className="admin-header-actions">
+            <button
+              className="admin-secondary-btn"
+              type="button"
+              onClick={loadData}
+            >
+              <RefreshCw size={16} />
+              <span>Refresh</span>
+            </button>
+            <button
+              className="admin-primary-btn"
+              type="button"
+              onClick={() => setShowForm((prev) => !prev)}
+            >
+              {showForm ? <ChevronUp size={18} /> : <UserPlus size={18} />}
+              <span>{showForm ? "Hide Form" : "Add New Employee"}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="employees-content">
-          <div className="employees-empty-icon">
-            <Users size={34} />
+        {feedback.message && (
+          <div className={`admin-alert admin-alert-${feedback.type || "success"}`}>
+            <span>{feedback.message}</span>
+            <button
+              type="button"
+              className="admin-alert-close"
+              onClick={() => setFeedback({ type: "", message: "" })}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
+        {showForm && (
+          <div className="admin-form-card">
+            <div className="admin-form-card-header">
+              <div>
+                <h2>Add New Employee</h2>
+                <p>Fill employee details and assign a department role.</p>
+              </div>
+            </div>
+
+            <form onSubmit={handleCreateEmployee}>
+              <div className="admin-form-grid">
+                <div className="admin-form-field">
+                  <label>Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Rahul Sharma"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  />
+                </div>
+
+                <div className="admin-form-field">
+                  <label>Email Address *</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="employee@transtake.com"
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  />
+                </div>
+
+                <div className="admin-form-field">
+                  <label>Contact Number *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 9876543210"
+                    value={form.contact}
+                    onChange={(e) => setForm({ ...form, contact: e.target.value })}
+                  />
+                </div>
+
+                <div className="admin-form-field">
+                  <label>Role *</label>
+                  <select
+                    value={form.role}
+                    onChange={(e) => setForm({ ...form, role: e.target.value })}
+                  >
+                    <option value="telecaller">Telecaller</option>
+                    <option value="finance">Finance</option>
+                    <option value="customer_service">Customer Service</option>
+                  </select>
+                </div>
+
+                <div className="admin-form-field full">
+                  <label>Password * (minimum 8 characters)</label>
+                  <div className="admin-password-input">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      minLength={8}
+                      placeholder="Enter initial login password"
+                      value={form.password}
+                      onChange={(e) =>
+                        setForm({ ...form, password: e.target.value })
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="admin-password-toggle"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label="Toggle password visibility"
+                    >
+                      {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="admin-form-actions">
+                <button
+                  type="button"
+                  className="admin-secondary-btn"
+                  onClick={() => setForm(initialForm)}
+                >
+                  Clear
+                </button>
+                <button
+                  type="submit"
+                  className="admin-primary-btn"
+                  disabled={submitting}
+                >
+                  <UserPlus size={17} />
+                  <span>{submitting ? "Creating..." : "Create Employee"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        <div className="admin-card">
+          <div className="admin-toolbar">
+            <div className="admin-toolbar-left">
+              <div className="admin-search-box">
+                <Search size={16} />
+                <input
+                  type="text"
+                  placeholder="Search by name, email or contact..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+
+              <select
+                className="admin-filter-select"
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+              >
+                <option value="all">All Roles</option>
+                <option value="admin">Administrator</option>
+                <option value="telecaller">Telecaller</option>
+                <option value="finance">Finance</option>
+                <option value="customer_service">Customer Service</option>
+              </select>
+            </div>
+
+            <span className="admin-count-pill">
+              {filteredEmployees.length} Employee
+              {filteredEmployees.length === 1 ? "" : "s"}
+            </span>
           </div>
 
-          <h2>Employee Management</h2>
-
-          <p>
-            Your employee management section is ready.
-            You can add and manage employees from here.
-          </p>
+          {filteredEmployees.length > 0 ? (
+            <div className="admin-table-wrapper">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Email</th>
+                    <th>Contact</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredEmployees.map((emp) => (
+                    <tr key={emp._id}>
+                      <td>
+                        <span className="admin-cell-title">{emp.name}</span>
+                        <span className="admin-cell-sub">
+                          Added{" "}
+                          {new Date(emp.createdAt).toLocaleDateString("en-IN", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </span>
+                      </td>
+                      <td>{emp.email}</td>
+                      <td>{emp.contact}</td>
+                      <td>
+                        <span className="admin-badge badge-role">
+                          {roleLabels[emp.role] || emp.role}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`admin-badge badge-${emp.status || "active"}`}>
+                          {emp.status || "active"}
+                        </span>
+                      </td>
+                      <td>
+                        {emp.role !== "admin" ? (
+                          <button
+                            type="button"
+                            className="admin-icon-btn"
+                            title={
+                              emp.status === "active"
+                                ? "Deactivate employee"
+                                : "Activate employee"
+                            }
+                            onClick={() => handleToggleStatus(emp)}
+                          >
+                            <Power size={15} />
+                          </button>
+                        ) : (
+                          <span className="admin-cell-sub">System Admin</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="admin-empty-box">
+              <div className="admin-empty-icon">
+                <Users size={30} />
+              </div>
+              <h3>No employees found</h3>
+              <p>
+                Add a new employee using the form above or adjust your search filters.
+              </p>
+            </div>
+          )}
         </div>
-
       </div>
     </DashboardLayout>
   );

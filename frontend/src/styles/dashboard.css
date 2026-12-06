@@ -299,6 +299,70 @@
   text-transform: capitalize;
 }
 
+.recent-activity-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.activity-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 0;
+  border-bottom: 1px solid #edf0f4;
+}
+
+.activity-item:last-child {
+  border-bottom: none;
+}
+
+.activity-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.activity-badge {
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #fff1e9;
+  color: #ed783c;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.activity-info {
+  min-width: 0;
+}
+
+.activity-info strong {
+  display: block;
+  color: #101d3a;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-info span {
+  display: block;
+  color: #8993a4;
+  font-size: 11px;
+  margin-top: 3px;
+  text-transform: capitalize;
+}
+
+.activity-time {
+  flex-shrink: 0;
+  color: #8993a4;
+  font-size: 11px;
+}
+
 @media (max-width: 1050px) {
   .dashboard-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
