@@ -6,11 +6,18 @@ import {
   updateTelecallerClient,
   finalizeTelecallerClient,
   downloadProductSheet,
+  markSentToClient,
+  getPublicClientForm,
+  submitPublicClientForm,
 } from "../controllers/telecallerClientController.js";
 import { protect, authorize } from "../middleware/authMiddleware.js";
 import { uploadProductSheet } from "../middleware/uploadMiddleware.js";
 
 const router = express.Router();
+
+// Public client requirement link routes (no login required)
+router.get("/public/:token", getPublicClientForm);
+router.post("/public/:token", uploadProductSheet, submitPublicClientForm);
 
 router.use(protect);
 
@@ -51,6 +58,11 @@ router.patch(
   "/:id/send-to-accounts",
   authorize("telecaller", "admin"),
   finalizeTelecallerClient
+);
+router.patch(
+  "/:id/send-to-client",
+  authorize("telecaller", "admin"),
+  markSentToClient
 );
 
 export default router;

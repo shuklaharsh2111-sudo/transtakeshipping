@@ -17,6 +17,7 @@ import {
   FileText,
   Clock3,
   CheckCircle2,
+  Link2,
   ChevronRight
 } from "lucide-react";
 import { api } from "../services/api";
@@ -36,6 +37,7 @@ const menuItems = {
     { label: "Dashboard", path: "/telecaller/dashboard", icon: LayoutDashboard },
     { label: "Client Form", path: "/telecaller/client-form", icon: FileText },
     { label: "Client Records", path: "/telecaller/clients", icon: Users },
+    { label: "Awaiting Client", path: "/telecaller/clients?status=awaiting_client", icon: Link2 },
     { label: "Pending", path: "/telecaller/clients?status=pending", icon: Clock3 },
     { label: "Deal Closed", path: "/telecaller/clients?status=sent_to_accounts", icon: CheckCircle2 }
   ],

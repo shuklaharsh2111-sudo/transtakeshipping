@@ -10,12 +10,22 @@ import {
   Send,
   Download,
   ExternalLink,
+  Mail,
+  MessageCircle,
+  Copy,
+  Link2,
   X,
 } from "lucide-react";
 
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api } from "../services/api";
 import { CONTAINER_SIZE_OPTIONS } from "../utils/validators";
+import {
+  buildClientEmailUrl,
+  buildClientWhatsAppUrl,
+  formatClientRequirementsText,
+  getRequirementLinkUrl,
+} from "../utils/clientShare";
 import "../styles/adminPages.css";
 
 const containerLabelMap = CONTAINER_SIZE_OPTIONS.reduce((acc, opt) => {
@@ -26,8 +36,19 @@ const containerLabelMap = CONTAINER_SIZE_OPTIONS.reduce((acc, opt) => {
 const isSentToAccounts = (status) =>
   status === "sent_to_accounts" || status === "finalized";
 
-const getStatusLabel = (status) =>
-  isSentToAccounts(status) ? "Deal Closed" : "Pending";
+const isAwaitingClient = (status) => status === "awaiting_client";
+
+const getStatusLabel = (status) => {
+  if (isAwaitingClient(status)) return "Awaiting Client";
+  if (isSentToAccounts(status)) return "Deal Closed";
+  return "Pending";
+};
+
+const getStatusBadgeClass = (status) => {
+  if (isAwaitingClient(status)) return "badge-in_progress";
+  if (isSentToAccounts(status)) return "badge-delivered";
+  return "badge-pending";
+};
 
 const formatForwardedDate = (record) => {
   const dateValue = record.forwardedToAccountsAt || record.submittedAt;
@@ -57,7 +78,7 @@ export default function TelecallerClients() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialStatus = searchParams.get("status") || "all";
   const [statusFilter, setStatusFilter] = useState(
-    ["pending", "sent_to_accounts"].includes(initialStatus)
+    ["awaiting_client", "pending", "sent_to_accounts"].includes(initialStatus)
       ? initialStatus
       : "all"
   );
@@ -70,7 +91,11 @@ export default function TelecallerClients() {
 
   useEffect(() => {
     const paramStatus = searchParams.get("status") || "all";
-    const normalized = ["pending", "sent_to_accounts"].includes(paramStatus)
+    const normalized = [
+      "awaiting_client",
+      "pending",
+      "sent_to_accounts",
+    ].includes(paramStatus)
       ? paramStatus
       : "all";
     setStatusFilter(normalized);
@@ -131,7 +156,9 @@ export default function TelecallerClients() {
   };
 
   const handleSendToAccounts = async (record) => {
-    if (sendingId || isSentToAccounts(record.status)) return;
+    if (sendingId || isSentToAccounts(record.status) || isAwaitingClient(record.status)) {
+      return;
+    }
 
     try {
       setSendingId(record._id);
@@ -155,6 +182,50 @@ export default function TelecallerClients() {
     }
   };
 
+  const handleShareWithClient = async (record, channel) => {
+    if (channel === "whatsapp") {
+      const url = buildClientWhatsAppUrl(record);
+      if (!url) return;
+      window.open(url, "_blank", "noopener,noreferrer");
+    } else if (channel === "email") {
+      const url = buildClientEmailUrl(record);
+      if (!url) return;
+      window.location.href = url;
+    } else if (channel === "copy") {
+      const textToCopy = isAwaitingClient(record.status)
+        ? getRequirementLinkUrl(record)
+        : formatClientRequirementsText(record);
+      await navigator.clipboard.writeText(textToCopy);
+    }
+
+    try {
+      const res = await api(
+        `/telecaller-clients/${record._id}/send-to-client`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ channel }),
+        }
+      );
+      setRecords((prev) =>
+        prev.map((item) => (item._id === record._id ? res.record : item))
+      );
+      if (viewingRecord?._id === record._id) {
+        setViewingRecord(res.record);
+      }
+      setFeedback({
+        type: "success",
+        message:
+          channel === "copy"
+            ? isAwaitingClient(record.status)
+              ? "Client requirement link copied to clipboard."
+              : "Client requirements summary copied to clipboard."
+            : res.message,
+      });
+    } catch (error) {
+      setFeedback({ type: "error", message: error.message });
+    }
+  };
+
   if (loading) {
     return (
       <div className="loading-screen">
@@ -174,15 +245,17 @@ export default function TelecallerClients() {
             </div>
             <div>
               <h1>
-                {statusFilter === "pending"
+                {statusFilter === "awaiting_client"
+                  ? "Awaiting Client Submissions"
+                  : statusFilter === "pending"
                   ? "Pending Client Records"
                   : statusFilter === "sent_to_accounts"
                   ? "Deal Closed Clients"
                   : "Client Records"}
               </h1>
               <p>
-                Track pending client requirements and records forwarded to
-                Accounts/Finance.
+                Generate client requirement links, review submitted requirements,
+                and mark Deal Closed for Accounts.
               </p>
             </div>
           </div>
@@ -239,6 +312,7 @@ export default function TelecallerClients() {
                 onChange={(e) => handleStatusFilterChange(e.target.value)}
               >
                 <option value="all">All Status</option>
+                <option value="awaiting_client">Awaiting Client</option>
                 <option value="pending">Pending</option>
                 <option value="sent_to_accounts">Deal Closed</option>
               </select>
@@ -300,6 +374,7 @@ export default function TelecallerClients() {
                   </thead>
                   <tbody>
                     {records.map((record) => {
+                      const awaiting = isAwaitingClient(record.status);
                       const sent = isSentToAccounts(record.status);
                       return (
                         <tr key={record._id}>
@@ -315,43 +390,77 @@ export default function TelecallerClients() {
                           </td>
                           <td>{record.clientCountry}</td>
                           <td>
-                            <span className="admin-badge badge-role">
-                              {containerLabelMap[record.containerSize] ||
-                                record.containerSize}
-                            </span>
+                            {record.containerSize ? (
+                              <span className="admin-badge badge-role">
+                                {containerLabelMap[record.containerSize] ||
+                                  record.containerSize}
+                              </span>
+                            ) : (
+                              <span className="admin-cell-sub">Not filled yet</span>
+                            )}
                           </td>
                           <td>
-                            <span className="admin-cell-title">
-                              {record.productName}
-                            </span>
-                            <span className="admin-cell-sub">
-                              Qty: {record.productQuantity}
-                              {record.productSheet?.filename
-                                ? ` · Sheet: ${record.productSheet.originalName}`
-                                : ""}
-                            </span>
-                          </td>
-                          <td>
-                            <span className="admin-cell-title">
-                              {record.occupancyType === "full"
-                                ? "Full Container"
-                                : "Partial Space"}
-                            </span>
-                            {record.occupancyType === "partial" &&
-                              record.occupiedSpace && (
-                                <span className="admin-cell-sub">
-                                  Space: {record.occupiedSpace}
+                            {record.productName ? (
+                              <>
+                                <span className="admin-cell-title">
+                                  {record.productName}
                                 </span>
-                              )}
+                                <span className="admin-cell-sub">
+                                  Qty: {record.productQuantity}
+                                  {record.productSheet?.filename
+                                    ? ` · Sheet: ${record.productSheet.originalName}`
+                                    : ""}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="admin-cell-sub">
+                                Waiting for client
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            {record.occupancyType ? (
+                              <>
+                                <span className="admin-cell-title">
+                                  {record.occupancyType === "full"
+                                    ? "Full Container"
+                                    : "Partial Space"}
+                                </span>
+                                {record.occupancyType === "partial" &&
+                                  record.occupiedSpace && (
+                                    <span className="admin-cell-sub">
+                                      Space: {record.occupiedSpace}
+                                    </span>
+                                  )}
+                              </>
+                            ) : (
+                              <span className="admin-cell-sub">—</span>
+                            )}
                           </td>
                           <td>
                             <span
-                              className={`admin-badge ${
-                                sent ? "badge-delivered" : "badge-pending"
-                              }`}
+                              className={`admin-badge ${getStatusBadgeClass(
+                                record.status
+                              )}`}
                             >
                               {getStatusLabel(record.status)}
                             </span>
+                            {record.clientSubmittedAt && !sent && (
+                              <span className="admin-cell-sub">
+                                Client submitted{" "}
+                                {new Date(
+                                  record.clientSubmittedAt
+                                ).toLocaleDateString("en-IN", {
+                                  day: "2-digit",
+                                  month: "short",
+                                })}
+                              </span>
+                            )}
+                            {record.sentToClientAt && (
+                              <span className="admin-cell-sub">
+                                Shared ({record.sentToClientVia})
+                              </span>
+                            )}
                           </td>
                           <td>
                             {sent ? (
@@ -374,7 +483,51 @@ export default function TelecallerClients() {
                               >
                                 <Eye size={14} />
                               </button>
-                              {!sent && (
+                              {awaiting && record.requirementToken && (
+                                <button
+                                  type="button"
+                                  className="admin-icon-btn"
+                                  title="Copy client requirement link"
+                                  onClick={() =>
+                                    handleShareWithClient(record, "copy")
+                                  }
+                                >
+                                  <Link2 size={14} />
+                                </button>
+                              )}
+                              {record.clientContact && (
+                                <button
+                                  type="button"
+                                  className="admin-icon-btn"
+                                  title={
+                                    awaiting
+                                      ? "Send requirement link via WhatsApp"
+                                      : "Send summary via WhatsApp"
+                                  }
+                                  onClick={() =>
+                                    handleShareWithClient(record, "whatsapp")
+                                  }
+                                >
+                                  <MessageCircle size={14} />
+                                </button>
+                              )}
+                              {record.clientEmail && (
+                                <button
+                                  type="button"
+                                  className="admin-icon-btn"
+                                  title={
+                                    awaiting
+                                      ? "Send requirement link via Email"
+                                      : "Send summary via Email"
+                                  }
+                                  onClick={() =>
+                                    handleShareWithClient(record, "email")
+                                  }
+                                >
+                                  <Mail size={14} />
+                                </button>
+                              )}
+                              {!sent && !awaiting && (
                                 <>
                                   <button
                                     type="button"
@@ -461,7 +614,8 @@ export default function TelecallerClients() {
               </div>
               <h3>No client records found</h3>
               <p>
-                Enter client requirements in the Client Form to track them here.
+                Generate a client requirement link from the Client Form to track
+                it here.
               </p>
             </div>
           )}
@@ -521,34 +675,75 @@ export default function TelecallerClients() {
                     </span>
                   </div>
 
+                  {viewingRecord.requirementToken && (
+                    <div className="admin-form-field full">
+                      <label>Client Requirement Form Link</label>
+                      <div
+                        className="admin-row-actions"
+                        style={{ flexWrap: "wrap" }}
+                      >
+                        <input
+                          type="text"
+                          readOnly
+                          value={getRequirementLinkUrl(viewingRecord)}
+                          onClick={(e) => e.target.select()}
+                          style={{ flex: "1 1 260px" }}
+                        />
+                        <button
+                          type="button"
+                          className="admin-secondary-btn"
+                          onClick={() =>
+                            handleShareWithClient(viewingRecord, "copy")
+                          }
+                        >
+                          <Copy size={14} />
+                          <span>Copy Link</span>
+                        </button>
+                        <a
+                          className="admin-secondary-btn"
+                          href={getRequirementLinkUrl(viewingRecord)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <ExternalLink size={14} />
+                          <span>Open</span>
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="admin-form-field">
                     <label>Container Size</label>
                     <span className="admin-cell-title">
-                      {containerLabelMap[viewingRecord.containerSize] ||
-                        viewingRecord.containerSize}
+                      {viewingRecord.containerSize
+                        ? containerLabelMap[viewingRecord.containerSize] ||
+                          viewingRecord.containerSize
+                        : "Waiting for client"}
                     </span>
                   </div>
 
                   <div className="admin-form-field">
                     <label>Container Occupancy</label>
                     <span className="admin-cell-title">
-                      {viewingRecord.occupancyType === "full"
-                        ? "Full Container"
-                        : `Partial Space (${viewingRecord.occupiedSpace})`}
+                      {viewingRecord.occupancyType
+                        ? viewingRecord.occupancyType === "full"
+                          ? "Full Container"
+                          : `Partial Space (${viewingRecord.occupiedSpace})`
+                        : "Waiting for client"}
                     </span>
                   </div>
 
                   <div className="admin-form-field">
                     <label>Product Name</label>
                     <span className="admin-cell-title">
-                      {viewingRecord.productName}
+                      {viewingRecord.productName || "Waiting for client"}
                     </span>
                   </div>
 
                   <div className="admin-form-field">
                     <label>Product Quantity</label>
                     <span className="admin-cell-title">
-                      {viewingRecord.productQuantity}
+                      {viewingRecord.productQuantity || "Waiting for client"}
                     </span>
                   </div>
 
@@ -599,11 +794,9 @@ export default function TelecallerClients() {
                     <label>Current Status</label>
                     <div>
                       <span
-                        className={`admin-badge ${
-                          isSentToAccounts(viewingRecord.status)
-                            ? "badge-delivered"
-                            : "badge-pending"
-                        }`}
+                        className={`admin-badge ${getStatusBadgeClass(
+                          viewingRecord.status
+                        )}`}
                       >
                         {getStatusLabel(viewingRecord.status)}
                       </span>
@@ -623,6 +816,64 @@ export default function TelecallerClients() {
                       {viewingRecord.telecaller?.name || user?.name || "—"}
                     </span>
                   </div>
+
+                  <div className="admin-form-field full">
+                    <label>
+                      Share with Client
+                      {viewingRecord.sentToClientAt
+                        ? ` (Last shared via ${viewingRecord.sentToClientVia} on ${new Date(
+                            viewingRecord.sentToClientAt
+                          ).toLocaleDateString("en-IN", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })})`
+                        : ""}
+                    </label>
+                    <div
+                      className="admin-row-actions"
+                      style={{ flexWrap: "wrap" }}
+                    >
+                      {viewingRecord.clientContact && (
+                        <button
+                          type="button"
+                          className="admin-secondary-btn"
+                          onClick={() =>
+                            handleShareWithClient(viewingRecord, "whatsapp")
+                          }
+                        >
+                          <MessageCircle size={14} />
+                          <span>Send via WhatsApp</span>
+                        </button>
+                      )}
+                      {viewingRecord.clientEmail && (
+                        <button
+                          type="button"
+                          className="admin-secondary-btn"
+                          onClick={() =>
+                            handleShareWithClient(viewingRecord, "email")
+                          }
+                        >
+                          <Mail size={14} />
+                          <span>Send via Email</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="admin-secondary-btn"
+                        onClick={() =>
+                          handleShareWithClient(viewingRecord, "copy")
+                        }
+                      >
+                        <Copy size={14} />
+                        <span>
+                          {isAwaitingClient(viewingRecord.status)
+                            ? "Copy Link"
+                            : "Copy Summary"}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="admin-modal-actions">
@@ -633,35 +884,36 @@ export default function TelecallerClients() {
                   >
                     Close
                   </button>
-                  {!isSentToAccounts(viewingRecord.status) && (
-                    <>
-                      <button
-                        type="button"
-                        className="admin-secondary-btn"
-                        onClick={() => {
-                          const id = viewingRecord._id;
-                          setViewingRecord(null);
-                          navigate(`/telecaller/client-form?edit=${id}`);
-                        }}
-                      >
-                        <Pencil size={14} />
-                        <span>Edit Pending</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="admin-primary-btn"
-                        disabled={sendingId === viewingRecord._id}
-                        onClick={() => handleSendToAccounts(viewingRecord)}
-                      >
-                        <Send size={15} />
-                        <span>
-                          {sendingId === viewingRecord._id
-                            ? "Closing Deal..."
-                            : "Mark Deal Closed"}
-                        </span>
-                      </button>
-                    </>
-                  )}
+                  {!isSentToAccounts(viewingRecord.status) &&
+                    !isAwaitingClient(viewingRecord.status) && (
+                      <>
+                        <button
+                          type="button"
+                          className="admin-secondary-btn"
+                          onClick={() => {
+                            const id = viewingRecord._id;
+                            setViewingRecord(null);
+                            navigate(`/telecaller/client-form?edit=${id}`);
+                          }}
+                        >
+                          <Pencil size={14} />
+                          <span>Edit Pending</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="admin-primary-btn"
+                          disabled={sendingId === viewingRecord._id}
+                          onClick={() => handleSendToAccounts(viewingRecord)}
+                        >
+                          <Send size={15} />
+                          <span>
+                            {sendingId === viewingRecord._id
+                              ? "Closing Deal..."
+                              : "Mark Deal Closed"}
+                          </span>
+                        </button>
+                      </>
+                    )}
                 </div>
               </div>
             </div>

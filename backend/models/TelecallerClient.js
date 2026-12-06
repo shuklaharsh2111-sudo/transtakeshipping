@@ -30,14 +30,13 @@ const telecallerClientSchema = new mongoose.Schema(
     },
     containerSize: {
       type: String,
-      required: true,
       trim: true,
-      default: "20_feet",
+      default: "",
     },
     productName: {
       type: String,
-      required: true,
       trim: true,
+      default: "",
     },
     productDescription: {
       type: String,
@@ -46,8 +45,8 @@ const telecallerClientSchema = new mongoose.Schema(
     },
     productQuantity: {
       type: String,
-      required: true,
       trim: true,
+      default: "",
     },
     productDetails: {
       type: String,
@@ -62,9 +61,8 @@ const telecallerClientSchema = new mongoose.Schema(
     },
     occupancyType: {
       type: String,
-      enum: ["full", "partial"],
-      required: true,
-      default: "full",
+      enum: ["", "full", "partial"],
+      default: "",
     },
     occupiedSpace: {
       type: String,
@@ -73,8 +71,18 @@ const telecallerClientSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["pending", "sent_to_accounts", "draft", "finalized"],
-      default: "pending",
+      enum: ["awaiting_client", "pending", "sent_to_accounts", "draft", "finalized"],
+      default: "awaiting_client",
+    },
+    requirementToken: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+    },
+    clientSubmittedAt: {
+      type: Date,
+      default: null,
     },
     submissionToken: {
       type: String,
@@ -88,6 +96,15 @@ const telecallerClientSchema = new mongoose.Schema(
     forwardedToAccountsAt: {
       type: Date,
       default: null,
+    },
+    sentToClientAt: {
+      type: Date,
+      default: null,
+    },
+    sentToClientVia: {
+      type: String,
+      enum: ["", "email", "whatsapp", "copy", "print"],
+      default: "",
     },
     telecaller: {
       type: mongoose.Schema.Types.ObjectId,

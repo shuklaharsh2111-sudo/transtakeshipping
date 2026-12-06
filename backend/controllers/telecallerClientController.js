@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import crypto from "crypto";
 import TelecallerClient from "../models/TelecallerClient.js";
 import { PRODUCT_SHEETS_DIR } from "../middleware/uploadMiddleware.js";
 import {
@@ -28,18 +29,8 @@ const removeStoredSheetByName = (filename) => {
   }
 };
 
-const validateClientPayload = (body) => {
-  const {
-    clientName,
-    clientEmail,
-    clientContact,
-    clientCountry,
-    containerSize,
-    productName,
-    productQuantity,
-    occupancyType,
-    occupiedSpace,
-  } = body;
+const validateBasicClientPayload = (body) => {
+  const { clientName, clientEmail, clientContact, clientCountry } = body;
 
   if (!hasMinLength(clientName, 2)) {
     return "Client name must be at least 2 characters";
@@ -53,6 +44,21 @@ const validateClientPayload = (body) => {
   if (!hasMinLength(clientCountry, 2)) {
     return "Client country is required";
   }
+  return null;
+};
+
+const validateClientPayload = (body) => {
+  const basicError = validateBasicClientPayload(body);
+  if (basicError) return basicError;
+
+  const {
+    containerSize,
+    productName,
+    productQuantity,
+    occupancyType,
+    occupiedSpace,
+  } = body;
+
   if (!SUPPORTED_CONTAINER_SIZES.includes(containerSize)) {
     return "Please select a valid container size (20 Feet or 40 Feet)";
   }
@@ -77,11 +83,12 @@ const SENT_STATUSES = ["sent_to_accounts", "finalized"];
 const isSentStatus = (status) => SENT_STATUSES.includes(status);
 
 const normalizeStatusInput = (status) => {
+  if (status === "awaiting_client") return "awaiting_client";
   if (status === "pending" || status === "draft") return "pending";
   if (status === "sent_to_accounts" || status === "finalized") {
     return "sent_to_accounts";
   }
-  return "pending";
+  return "awaiting_client";
 };
 
 const canAccessRecord = (user, record) => {
@@ -114,7 +121,9 @@ export const getTelecallerClients = async (req, res) => {
     }
 
     if (req.user.role !== "finance" && status !== "all") {
-      if (PENDING_STATUSES.includes(status)) {
+      if (status === "awaiting_client") {
+        filter.status = "awaiting_client";
+      } else if (PENDING_STATUSES.includes(status)) {
         filter.status = { $in: PENDING_STATUSES };
       } else if (SENT_STATUSES.includes(status)) {
         filter.status = { $in: SENT_STATUSES };
@@ -216,7 +225,14 @@ export const getTelecallerClientById = async (req, res) => {
 
 export const createTelecallerClient = async (req, res) => {
   try {
-    const validationError = validateClientPayload(req.body);
+    const resolvedStatus = req.body.status
+      ? normalizeStatusInput(req.body.status)
+      : "awaiting_client";
+
+    const validationError =
+      resolvedStatus === "awaiting_client"
+        ? validateBasicClientPayload(req.body)
+        : validateClientPayload(req.body);
     if (validationError) {
       removeUploadedFile(req.file);
       return res.status(400).json({ success: false, message: validationError });
@@ -235,7 +251,6 @@ export const createTelecallerClient = async (req, res) => {
       productDetails,
       occupancyType,
       occupiedSpace,
-      status,
       submissionToken,
     } = req.body;
 
@@ -254,10 +269,8 @@ export const createTelecallerClient = async (req, res) => {
       }
     }
 
-    const resolvedStatus = status
-      ? normalizeStatusInput(status)
-      : "pending";
     const now = new Date();
+    const requirementToken = crypto.randomBytes(24).toString("hex");
 
     const record = await TelecallerClient.create({
       clientName: clientName.trim(),
@@ -265,10 +278,13 @@ export const createTelecallerClient = async (req, res) => {
       clientContact: clientContact?.trim() ? normalizePhone(clientContact) : "",
       clientCountry: clientCountry.trim(),
       clientAddress: clientAddress?.trim() || "",
-      containerSize,
-      productName: productName.trim(),
+      containerSize:
+        resolvedStatus === "awaiting_client"
+          ? containerSize || ""
+          : containerSize,
+      productName: productName?.trim() || "",
       productDescription: productDescription?.trim() || "",
-      productQuantity: String(productQuantity).trim(),
+      productQuantity: productQuantity ? String(productQuantity).trim() : "",
       productDetails: productDetails?.trim() || "",
       productSheet: req.file
         ? {
@@ -283,10 +299,14 @@ export const createTelecallerClient = async (req, res) => {
             mimeType: "",
             size: 0,
           },
-      occupancyType,
+      occupancyType:
+        resolvedStatus === "awaiting_client"
+          ? occupancyType || ""
+          : occupancyType,
       occupiedSpace:
-        occupancyType === "partial" ? String(occupiedSpace).trim() : "",
+        occupancyType === "partial" ? String(occupiedSpace || "").trim() : "",
       status: resolvedStatus,
+      requirementToken,
       submissionToken: cleanToken,
       submittedAt: resolvedStatus === "sent_to_accounts" ? now : null,
       forwardedToAccountsAt: resolvedStatus === "sent_to_accounts" ? now : null,
@@ -298,7 +318,9 @@ export const createTelecallerClient = async (req, res) => {
     return res.status(201).json({
       success: true,
       message:
-        resolvedStatus === "sent_to_accounts"
+        resolvedStatus === "awaiting_client"
+          ? "Client requirement link generated successfully"
+          : resolvedStatus === "sent_to_accounts"
           ? "Deal Closed — client record forwarded to Accounts"
           : "Client requirements saved as Pending",
       record,
@@ -535,6 +557,212 @@ export const downloadProductSheet = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to download product sheet",
+    });
+  }
+};
+
+export const markSentToClient = async (req, res) => {
+  try {
+    const record = await TelecallerClient.findById(req.params.id);
+    if (!record) {
+      return res.status(404).json({
+        success: false,
+        message: "Client record not found",
+      });
+    }
+
+    if (
+      req.user.role !== "admin" &&
+      String(record.telecaller) !== String(req.user._id)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to share this record",
+      });
+    }
+
+    const channel = String(req.body?.channel || "").toLowerCase().trim();
+    if (!["email", "whatsapp", "copy", "print"].includes(channel)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid share channel",
+      });
+    }
+
+    if (channel === "email" && !record.clientEmail?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Client email address is missing on this record",
+      });
+    }
+
+    if (channel === "whatsapp" && !record.clientContact?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Client contact number is missing on this record",
+      });
+    }
+
+    record.sentToClientAt = new Date();
+    record.sentToClientVia = channel;
+    await record.save();
+    await record.populate("telecaller", "name email contact role");
+
+    return res.status(200).json({
+      success: true,
+      message: `Client requirements marked as shared via ${channel}`,
+      record,
+    });
+  } catch (error) {
+    console.error("Mark Sent To Client Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update client share status",
+    });
+  }
+};
+
+export const getPublicClientForm = async (req, res) => {
+  try {
+    const token = String(req.params.token || "").trim();
+    if (!token) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid requirement link",
+      });
+    }
+
+    const record = await TelecallerClient.findOne({ requirementToken: token });
+    if (!record) {
+      return res.status(404).json({
+        success: false,
+        message: "This requirement link is invalid or expired",
+      });
+    }
+
+    const alreadySubmitted = record.status !== "awaiting_client";
+
+    return res.status(200).json({
+      success: true,
+      alreadySubmitted,
+      client: {
+        clientName: record.clientName,
+        clientEmail: record.clientEmail,
+        clientContact: record.clientContact,
+        clientCountry: record.clientCountry,
+        clientAddress: record.clientAddress,
+        containerSize: record.containerSize,
+        occupancyType: record.occupancyType,
+        occupiedSpace: record.occupiedSpace,
+        productName: record.productName,
+        productDescription: record.productDescription,
+        productQuantity: record.productQuantity,
+        productDetails: record.productDetails,
+        productSheetName: record.productSheet?.originalName || "",
+        clientSubmittedAt: record.clientSubmittedAt,
+      },
+    });
+  } catch (error) {
+    console.error("Get Public Client Form Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load requirement form",
+    });
+  }
+};
+
+export const submitPublicClientForm = async (req, res) => {
+  try {
+    const token = String(req.params.token || "").trim();
+    if (!token) {
+      removeUploadedFile(req.file);
+      return res.status(400).json({
+        success: false,
+        message: "Invalid requirement link",
+      });
+    }
+
+    const record = await TelecallerClient.findOne({ requirementToken: token });
+    if (!record) {
+      removeUploadedFile(req.file);
+      return res.status(404).json({
+        success: false,
+        message: "This requirement link is invalid or expired",
+      });
+    }
+
+    if (record.status !== "awaiting_client") {
+      removeUploadedFile(req.file);
+      return res.status(409).json({
+        success: false,
+        message: "Requirements have already been submitted for this link",
+      });
+    }
+
+    const merged = {
+      clientName: req.body.clientName ?? record.clientName,
+      clientEmail: req.body.clientEmail ?? record.clientEmail,
+      clientContact: req.body.clientContact ?? record.clientContact,
+      clientCountry: req.body.clientCountry ?? record.clientCountry,
+      clientAddress: req.body.clientAddress ?? record.clientAddress,
+      containerSize: req.body.containerSize,
+      productName: req.body.productName,
+      productDescription: req.body.productDescription ?? "",
+      productQuantity: req.body.productQuantity,
+      productDetails: req.body.productDetails ?? "",
+      occupancyType: req.body.occupancyType,
+      occupiedSpace: req.body.occupiedSpace ?? "",
+    };
+
+    const validationError = validateClientPayload(merged);
+    if (validationError) {
+      removeUploadedFile(req.file);
+      return res.status(400).json({ success: false, message: validationError });
+    }
+
+    record.clientName = merged.clientName.trim();
+    record.clientEmail = merged.clientEmail?.toLowerCase().trim() || "";
+    record.clientContact = merged.clientContact?.trim()
+      ? normalizePhone(merged.clientContact)
+      : "";
+    record.clientCountry = merged.clientCountry.trim();
+    record.clientAddress = merged.clientAddress?.trim() || "";
+    record.containerSize = merged.containerSize;
+    record.productName = merged.productName.trim();
+    record.productDescription = merged.productDescription?.trim() || "";
+    record.productQuantity = String(merged.productQuantity).trim();
+    record.productDetails = merged.productDetails?.trim() || "";
+    record.occupancyType = merged.occupancyType;
+    record.occupiedSpace =
+      merged.occupancyType === "partial"
+        ? String(merged.occupiedSpace).trim()
+        : "";
+
+    if (req.file) {
+      removeStoredSheetByName(record.productSheet?.filename);
+      record.productSheet = {
+        originalName: req.file.originalname,
+        filename: req.file.filename,
+        mimeType: req.file.mimetype,
+        size: req.file.size,
+      };
+    }
+
+    record.status = "pending";
+    record.clientSubmittedAt = new Date();
+    await record.save();
+
+    return res.status(200).json({
+      success: true,
+      message:
+        "Thank you! Your shipping requirements have been submitted to TranStake Shipping Solutions.",
+    });
+  } catch (error) {
+    removeUploadedFile(req.file);
+    console.error("Submit Public Client Form Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to submit requirements. Please try again.",
     });
   }
 };

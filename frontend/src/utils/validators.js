@@ -219,7 +219,7 @@ export const CONTAINER_SIZE_OPTIONS = [
   { value: "40_feet", label: "40 Feet" },
 ];
 
-export const validateTelecallerClientForm = (form) => {
+export const validateBasicClientForm = (form) => {
   const errors = {};
 
   if (!form.clientName?.trim() || form.clientName.trim().length < 2) {
@@ -237,6 +237,12 @@ export const validateTelecallerClientForm = (form) => {
   if (!form.clientCountry?.trim() || form.clientCountry.trim().length < 2) {
     errors.clientCountry = "Client country is required.";
   }
+
+  return errors;
+};
+
+export const validateTelecallerClientForm = (form) => {
+  const errors = validateBasicClientForm(form);
 
   if (!CONTAINER_SIZE_OPTIONS.some((opt) => opt.value === form.containerSize)) {
     errors.containerSize = "Please select a valid container size.";

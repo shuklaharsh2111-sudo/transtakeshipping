@@ -16,6 +16,7 @@ import AdminShipments from "./pages/AdminShipments";
 import AdminReports from "./pages/AdminReports";
 import TelecallerClientForm from "./pages/TelecallerClientForm";
 import TelecallerClients from "./pages/TelecallerClients";
+import PublicClientRequirementForm from "./pages/PublicClientRequirementForm";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 const dashboardRoutes = [
@@ -38,6 +39,10 @@ function App() {
         />
 
         <Route path="/login" element={<Login />} />
+        <Route
+          path="/client-requirements/:token"
+          element={<PublicClientRequirementForm />}
+        />
 
         {dashboardRoutes.map((item) => (
           <Route

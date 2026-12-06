@@ -6,6 +6,11 @@ import {
   Save,
   ClipboardList,
   Upload,
+  Mail,
+  MessageCircle,
+  Copy,
+  Link2,
+  ExternalLink,
   X,
 } from "lucide-react";
 
@@ -13,8 +18,15 @@ import DashboardLayout from "../layouts/DashboardLayout";
 import { api } from "../services/api";
 import {
   CONTAINER_SIZE_OPTIONS,
+  validateBasicClientForm,
   validateTelecallerClientForm,
 } from "../utils/validators";
+import {
+  buildClientEmailUrl,
+  buildClientWhatsAppUrl,
+  formatClientRequirementsText,
+  getRequirementLinkUrl,
+} from "../utils/clientShare";
 import "../styles/adminPages.css";
 
 const generateToken = () =>
@@ -42,12 +54,14 @@ export default function TelecallerClientForm() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [manualRequirements, setManualRequirements] = useState(false);
   const [existingSheet, setExistingSheet] = useState(null);
   const [productSheetFile, setProductSheetFile] = useState(null);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [submissionToken, setSubmissionToken] = useState(generateToken);
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
+  const [lastSavedRecord, setLastSavedRecord] = useState(null);
   const [feedback, setFeedback] = useState({ type: "", message: "" });
 
   const [searchParams] = useSearchParams();
@@ -78,6 +92,7 @@ export default function TelecallerClientForm() {
             });
           } else {
             setEditingId(r._id);
+            setManualRequirements(true);
             setForm({
               clientName: r.clientName || "",
               clientEmail: r.clientEmail || "",
@@ -130,6 +145,7 @@ export default function TelecallerClientForm() {
 
   const resetForm = () => {
     setEditingId(null);
+    setManualRequirements(false);
     setForm(initialForm);
     setErrors({});
     setExistingSheet(null);
@@ -145,7 +161,11 @@ export default function TelecallerClientForm() {
     if (submitting) return;
     setFeedback({ type: "", message: "" });
 
-    const validationErrors = validateTelecallerClientForm(form);
+    const validationErrors =
+      targetStatus === "awaiting_client"
+        ? validateBasicClientForm(form)
+        : validateTelecallerClientForm(form);
+
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       setFeedback({
@@ -158,15 +178,28 @@ export default function TelecallerClientForm() {
     try {
       setSubmitting(true);
       const body = new FormData();
-      Object.entries(form).forEach(([key, val]) => {
-        body.append(key, val ?? "");
-      });
+      body.append("clientName", form.clientName);
+      body.append("clientEmail", form.clientEmail);
+      body.append("clientContact", form.clientContact);
+      body.append("clientCountry", form.clientCountry);
+      body.append("clientAddress", form.clientAddress);
       body.append("status", targetStatus);
+
+      if (targetStatus !== "awaiting_client") {
+        body.append("containerSize", form.containerSize);
+        body.append("productName", form.productName);
+        body.append("productDescription", form.productDescription);
+        body.append("productQuantity", form.productQuantity);
+        body.append("productDetails", form.productDetails);
+        body.append("occupancyType", form.occupancyType);
+        body.append("occupiedSpace", form.occupiedSpace);
+        if (productSheetFile) {
+          body.append("productSheet", productSheetFile);
+        }
+      }
+
       if (!editingId) {
         body.append("submissionToken", submissionToken);
-      }
-      if (productSheetFile) {
-        body.append("productSheet", productSheetFile);
       }
 
       const endpoint = editingId
@@ -180,6 +213,7 @@ export default function TelecallerClientForm() {
       });
 
       resetForm();
+      setLastSavedRecord(res.record || null);
       setFeedback({
         type: "success",
         message: res.message,
@@ -188,6 +222,46 @@ export default function TelecallerClientForm() {
       setFeedback({ type: "error", message: error.message });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleShareWithClient = async (channel) => {
+    if (!lastSavedRecord) return;
+
+    if (channel === "whatsapp") {
+      const url = buildClientWhatsAppUrl(lastSavedRecord);
+      if (!url) return;
+      window.open(url, "_blank", "noopener,noreferrer");
+    } else if (channel === "email") {
+      const url = buildClientEmailUrl(lastSavedRecord);
+      if (!url) return;
+      window.location.href = url;
+    } else if (channel === "copy") {
+      const textToCopy =
+        lastSavedRecord.status === "awaiting_client"
+          ? getRequirementLinkUrl(lastSavedRecord)
+          : formatClientRequirementsText(lastSavedRecord);
+      await navigator.clipboard.writeText(textToCopy);
+    }
+
+    try {
+      const res = await api(
+        `/telecaller-clients/${lastSavedRecord._id}/send-to-client`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ channel }),
+        }
+      );
+      setLastSavedRecord(res.record);
+      setFeedback({
+        type: "success",
+        message:
+          channel === "copy"
+            ? "Client requirement link copied to clipboard."
+            : res.message,
+      });
+    } catch (error) {
+      setFeedback({ type: "error", message: error.message });
     }
   };
 
@@ -200,6 +274,8 @@ export default function TelecallerClientForm() {
     );
   }
 
+  const generatedLink = getRequirementLinkUrl(lastSavedRecord);
+
   return (
     <DashboardLayout user={user}>
       <div className="admin-page">
@@ -209,10 +285,14 @@ export default function TelecallerClientForm() {
               <FileText size={23} />
             </div>
             <div>
-              <h1>{editingId ? "Edit Draft Client Record" : "Client Details Form"}</h1>
+              <h1>
+                {editingId
+                  ? "Edit Client Record"
+                  : "Generate Client Requirement Link"}
+              </h1>
               <p>
-                Collect client, container, product, and occupancy details for
-                Accounts submission.
+                Enter basic client details to generate a requirement form link
+                for the client to fill and submit.
               </p>
             </div>
           </div>
@@ -231,7 +311,68 @@ export default function TelecallerClientForm() {
 
         {feedback.message && (
           <div className={`admin-alert admin-alert-${feedback.type || "success"}`}>
-            <span>{feedback.message}</span>
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px", flex: 1 }}>
+              <span>{feedback.message}</span>
+              {feedback.type === "success" && lastSavedRecord && generatedLink && (
+                <>
+                  <div className="admin-row-actions" style={{ flexWrap: "wrap" }}>
+                    <input
+                      type="text"
+                      readOnly
+                      value={generatedLink}
+                      onClick={(e) => e.target.select()}
+                      style={{
+                        flex: "1 1 280px",
+                        height: "36px",
+                        padding: "0 10px",
+                        borderRadius: "7px",
+                        border: "1px solid #bdebd3",
+                        background: "#ffffff",
+                        color: "#101d3a",
+                        fontSize: "12px",
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="admin-secondary-btn"
+                      onClick={() => handleShareWithClient("copy")}
+                    >
+                      <Copy size={14} />
+                      <span>Copy Link</span>
+                    </button>
+                    <a
+                      className="admin-secondary-btn"
+                      href={generatedLink}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <ExternalLink size={14} />
+                      <span>Open Link</span>
+                    </a>
+                    {lastSavedRecord.clientContact && (
+                      <button
+                        type="button"
+                        className="admin-secondary-btn"
+                        onClick={() => handleShareWithClient("whatsapp")}
+                      >
+                        <MessageCircle size={14} />
+                        <span>Send on WhatsApp</span>
+                      </button>
+                    )}
+                    {lastSavedRecord.clientEmail && (
+                      <button
+                        type="button"
+                        className="admin-secondary-btn"
+                        onClick={() => handleShareWithClient("email")}
+                      >
+                        <Mail size={14} />
+                        <span>Send via Email</span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
             <button
               type="button"
               className="admin-alert-close"
@@ -247,29 +388,47 @@ export default function TelecallerClientForm() {
             <div>
               <h2>
                 {editingId
-                  ? "Update & Forward Client Requirements"
-                  : "New Client Requirement Entry"}
+                  ? "Update & Review Client Details"
+                  : "Client Basic Information"}
               </h2>
               <p>
-                Save requirements as Pending during client follow-up, or click
-                Mark Deal Closed when ready to proceed with Accounts.
+                {editingId
+                  ? "Update client details or click Mark Deal Closed when ready for Accounts."
+                  : "Fill the client's details and click Generate Requirement Link so the client can submit container & product requirements themselves."}
               </p>
             </div>
-            {editingId && (
-              <button
-                type="button"
-                className="admin-secondary-btn"
-                onClick={resetForm}
-              >
-                Cancel Edit
-              </button>
-            )}
+            <div className="admin-row-actions">
+              {!editingId && (
+                <button
+                  type="button"
+                  className="admin-secondary-btn"
+                  onClick={() => setManualRequirements((prev) => !prev)}
+                >
+                  {manualRequirements
+                    ? "Link Only Mode"
+                    : "Fill Requirements Manually"}
+                </button>
+              )}
+              {editingId && (
+                <button
+                  type="button"
+                  className="admin-secondary-btn"
+                  onClick={resetForm}
+                >
+                  Cancel Edit
+                </button>
+              )}
+            </div>
           </div>
 
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              handleSave("sent_to_accounts");
+              if (editingId || manualRequirements) {
+                handleSave("sent_to_accounts");
+              } else {
+                handleSave("awaiting_client");
+              }
             }}
             noValidate
           >
@@ -323,7 +482,7 @@ export default function TelecallerClientForm() {
               </div>
 
               <div className="admin-form-field">
-                <label>Client Contact Number</label>
+                <label>Client Contact / WhatsApp Number</label>
                 <input
                   type="text"
                   className={errors.clientContact ? "input-error" : ""}
@@ -348,157 +507,177 @@ export default function TelecallerClientForm() {
                 />
               </div>
 
-              <div className="admin-form-section-title">
-                B. Container &amp; Occupancy Details
-              </div>
+              {(editingId || manualRequirements) && (
+                <>
+                  <div className="admin-form-section-title">
+                    B. Container &amp; Occupancy Details
+                  </div>
 
-              <div className="admin-form-field">
-                <label>Container Size *</label>
-                <select
-                  className={errors.containerSize ? "input-error" : ""}
-                  value={form.containerSize}
-                  onChange={(e) => updateField("containerSize", e.target.value)}
-                >
-                  {CONTAINER_SIZE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                {errors.containerSize && (
-                  <span className="admin-field-error">
-                    {errors.containerSize}
-                  </span>
-                )}
-              </div>
+                  <div className="admin-form-field">
+                    <label>Container Size *</label>
+                    <select
+                      className={errors.containerSize ? "input-error" : ""}
+                      value={form.containerSize}
+                      onChange={(e) =>
+                        updateField("containerSize", e.target.value)
+                      }
+                    >
+                      {CONTAINER_SIZE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    {errors.containerSize && (
+                      <span className="admin-field-error">
+                        {errors.containerSize}
+                      </span>
+                    )}
+                  </div>
 
-              <div className="admin-form-field">
-                <label>Container Occupancy *</label>
-                <select
-                  className={errors.occupancyType ? "input-error" : ""}
-                  value={form.occupancyType}
-                  onChange={(e) => updateField("occupancyType", e.target.value)}
-                >
-                  <option value="full">Full Container</option>
-                  <option value="partial">Partial Container Space</option>
-                </select>
-                {errors.occupancyType && (
-                  <span className="admin-field-error">
-                    {errors.occupancyType}
-                  </span>
-                )}
-              </div>
+                  <div className="admin-form-field">
+                    <label>Container Occupancy *</label>
+                    <select
+                      className={errors.occupancyType ? "input-error" : ""}
+                      value={form.occupancyType}
+                      onChange={(e) =>
+                        updateField("occupancyType", e.target.value)
+                      }
+                    >
+                      <option value="full">Full Container</option>
+                      <option value="partial">Partial Container Space</option>
+                    </select>
+                    {errors.occupancyType && (
+                      <span className="admin-field-error">
+                        {errors.occupancyType}
+                      </span>
+                    )}
+                  </div>
 
-              {form.occupancyType === "partial" && (
-                <div className="admin-form-field full">
-                  <label>Required Occupied Space / Quantity *</label>
-                  <input
-                    type="text"
-                    className={errors.occupiedSpace ? "input-error" : ""}
-                    placeholder="e.g. 12 CBM / 8 Pallets / Half Container"
-                    value={form.occupiedSpace}
-                    onChange={(e) =>
-                      updateField("occupiedSpace", e.target.value)
-                    }
-                  />
-                  {errors.occupiedSpace && (
-                    <span className="admin-field-error">
-                      {errors.occupiedSpace}
-                    </span>
+                  {form.occupancyType === "partial" && (
+                    <div className="admin-form-field full">
+                      <label>Required Occupied Space / Quantity *</label>
+                      <input
+                        type="text"
+                        className={errors.occupiedSpace ? "input-error" : ""}
+                        placeholder="e.g. 12 CBM / 8 Pallets / Half Container"
+                        value={form.occupiedSpace}
+                        onChange={(e) =>
+                          updateField("occupiedSpace", e.target.value)
+                        }
+                      />
+                      {errors.occupiedSpace && (
+                        <span className="admin-field-error">
+                          {errors.occupiedSpace}
+                        </span>
+                      )}
+                    </div>
                   )}
-                </div>
+
+                  <div className="admin-form-section-title">
+                    C. Product Details &amp; Product Sheet
+                  </div>
+
+                  <div className="admin-form-field">
+                    <label>Product Name *</label>
+                    <input
+                      type="text"
+                      className={errors.productName ? "input-error" : ""}
+                      placeholder="e.g. Industrial Valves"
+                      value={form.productName}
+                      onChange={(e) =>
+                        updateField("productName", e.target.value)
+                      }
+                    />
+                    {errors.productName && (
+                      <span className="admin-field-error">
+                        {errors.productName}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="admin-form-field">
+                    <label>Product Quantity *</label>
+                    <input
+                      type="text"
+                      className={errors.productQuantity ? "input-error" : ""}
+                      placeholder="e.g. 500 Cartons / 15 Tons"
+                      value={form.productQuantity}
+                      onChange={(e) =>
+                        updateField("productQuantity", e.target.value)
+                      }
+                    />
+                    {errors.productQuantity && (
+                      <span className="admin-field-error">
+                        {errors.productQuantity}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="admin-form-field full">
+                    <label>Product Description</label>
+                    <textarea
+                      placeholder="Brief description of the product"
+                      value={form.productDescription}
+                      onChange={(e) =>
+                        updateField("productDescription", e.target.value)
+                      }
+                    />
+                  </div>
+
+                  <div className="admin-form-field full">
+                    <label>Additional Product Details / Specifications</label>
+                    <textarea
+                      placeholder="Packaging specs, HS code, handling notes, or product sheet notes"
+                      value={form.productDetails}
+                      onChange={(e) =>
+                        updateField("productDetails", e.target.value)
+                      }
+                    />
+                  </div>
+
+                  <div className="admin-form-field full">
+                    <label>
+                      Attach Product Sheet (PDF, Image, Word, Excel, CSV — max
+                      10MB)
+                    </label>
+                    <input
+                      key={fileInputKey}
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.csv"
+                      onChange={(e) =>
+                        setProductSheetFile(e.target.files?.[0] || null)
+                      }
+                    />
+                    {productSheetFile && (
+                      <div className="admin-file-meta">
+                        <Upload size={14} />
+                        <span>
+                          Selected: {productSheetFile.name} (
+                          {Math.max(
+                            1,
+                            Math.round(productSheetFile.size / 1024)
+                          )}{" "}
+                          KB)
+                        </span>
+                      </div>
+                    )}
+                    {!productSheetFile && existingSheet && (
+                      <div className="admin-file-meta">
+                        <Upload size={14} />
+                        <span>
+                          Current attached sheet: {existingSheet.originalName} (
+                          {Math.max(
+                            1,
+                            Math.round((existingSheet.size || 0) / 1024)
+                          )}{" "}
+                          KB)
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </>
               )}
-
-              <div className="admin-form-section-title">
-                C. Product Details &amp; Product Sheet
-              </div>
-
-              <div className="admin-form-field">
-                <label>Product Name *</label>
-                <input
-                  type="text"
-                  className={errors.productName ? "input-error" : ""}
-                  placeholder="e.g. Industrial Valves"
-                  value={form.productName}
-                  onChange={(e) => updateField("productName", e.target.value)}
-                />
-                {errors.productName && (
-                  <span className="admin-field-error">{errors.productName}</span>
-                )}
-              </div>
-
-              <div className="admin-form-field">
-                <label>Product Quantity *</label>
-                <input
-                  type="text"
-                  className={errors.productQuantity ? "input-error" : ""}
-                  placeholder="e.g. 500 Cartons / 15 Tons"
-                  value={form.productQuantity}
-                  onChange={(e) =>
-                    updateField("productQuantity", e.target.value)
-                  }
-                />
-                {errors.productQuantity && (
-                  <span className="admin-field-error">
-                    {errors.productQuantity}
-                  </span>
-                )}
-              </div>
-
-              <div className="admin-form-field full">
-                <label>Product Description</label>
-                <textarea
-                  placeholder="Brief description of the product"
-                  value={form.productDescription}
-                  onChange={(e) =>
-                    updateField("productDescription", e.target.value)
-                  }
-                />
-              </div>
-
-              <div className="admin-form-field full">
-                <label>Additional Product Details / Specifications</label>
-                <textarea
-                  placeholder="Packaging specs, HS code, handling notes, or product sheet notes"
-                  value={form.productDetails}
-                  onChange={(e) =>
-                    updateField("productDetails", e.target.value)
-                  }
-                />
-              </div>
-
-              <div className="admin-form-field full">
-                <label>
-                  Attach Product Sheet (PDF, Image, Word, Excel, CSV — max 10MB)
-                </label>
-                <input
-                  key={fileInputKey}
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.csv"
-                  onChange={(e) =>
-                    setProductSheetFile(e.target.files?.[0] || null)
-                  }
-                />
-                {productSheetFile && (
-                  <div className="admin-file-meta">
-                    <Upload size={14} />
-                    <span>
-                      Selected: {productSheetFile.name} (
-                      {Math.max(1, Math.round(productSheetFile.size / 1024))} KB)
-                    </span>
-                  </div>
-                )}
-                {!productSheetFile && existingSheet && (
-                  <div className="admin-file-meta">
-                    <Upload size={14} />
-                    <span>
-                      Current attached sheet: {existingSheet.originalName} (
-                      {Math.max(1, Math.round((existingSheet.size || 0) / 1024))}{" "}
-                      KB)
-                    </span>
-                  </div>
-                )}
-              </div>
             </div>
 
             <div className="admin-form-actions">
@@ -510,27 +689,42 @@ export default function TelecallerClientForm() {
               >
                 Clear
               </button>
-              <button
-                type="button"
-                className="admin-secondary-btn"
-                disabled={submitting}
-                onClick={() => handleSave("pending")}
-              >
-                <Save size={16} />
-                <span>{submitting ? "Saving..." : "Save Pending"}</span>
-              </button>
-              <button
-                type="submit"
-                className="admin-primary-btn"
-                disabled={submitting}
-              >
-                <Send size={16} />
-                <span>
-                  {submitting
-                    ? "Closing Deal..."
-                    : "Mark Deal Closed"}
-                </span>
-              </button>
+              {editingId || manualRequirements ? (
+                <>
+                  <button
+                    type="button"
+                    className="admin-secondary-btn"
+                    disabled={submitting}
+                    onClick={() => handleSave("pending")}
+                  >
+                    <Save size={16} />
+                    <span>{submitting ? "Saving..." : "Save Pending"}</span>
+                  </button>
+                  <button
+                    type="submit"
+                    className="admin-primary-btn"
+                    disabled={submitting}
+                  >
+                    <Send size={16} />
+                    <span>
+                      {submitting ? "Closing Deal..." : "Mark Deal Closed"}
+                    </span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="submit"
+                  className="admin-primary-btn"
+                  disabled={submitting}
+                >
+                  <Link2 size={16} />
+                  <span>
+                    {submitting
+                      ? "Generating..."
+                      : "Generate Requirement Link"}
+                  </span>
+                </button>
+              )}
             </div>
           </form>
         </div>
