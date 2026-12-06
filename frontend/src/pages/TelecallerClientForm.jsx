@@ -1,0 +1,540 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+  FileText,
+  Send,
+  Save,
+  ClipboardList,
+  Upload,
+  X,
+} from "lucide-react";
+
+import DashboardLayout from "../layouts/DashboardLayout";
+import { api } from "../services/api";
+import {
+  CONTAINER_SIZE_OPTIONS,
+  validateTelecallerClientForm,
+} from "../utils/validators";
+import "../styles/adminPages.css";
+
+const generateToken = () =>
+  typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `sub-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+const initialForm = {
+  clientName: "",
+  clientEmail: "",
+  clientContact: "",
+  clientCountry: "",
+  clientAddress: "",
+  containerSize: "20_feet",
+  productName: "",
+  productDescription: "",
+  productQuantity: "",
+  productDetails: "",
+  occupancyType: "full",
+  occupiedSpace: "",
+};
+
+export default function TelecallerClientForm() {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [existingSheet, setExistingSheet] = useState(null);
+  const [productSheetFile, setProductSheetFile] = useState(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
+  const [submissionToken, setSubmissionToken] = useState(generateToken);
+  const [form, setForm] = useState(initialForm);
+  const [errors, setErrors] = useState({});
+  const [feedback, setFeedback] = useState({ type: "", message: "" });
+
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    const editId = searchParams.get("edit");
+
+    const loadInitial = async () => {
+      try {
+        const requests = [api("/auth/me")];
+        if (editId) {
+          requests.push(api(`/telecaller-clients/${editId}`));
+        }
+
+        const [meRes, recordRes] = await Promise.all(requests);
+        if (!active) return;
+
+        setUser(meRes.user);
+
+        if (recordRes?.record) {
+          const r = recordRes.record;
+          if (r.status === "sent_to_accounts" || r.status === "finalized") {
+            setFeedback({
+              type: "error",
+              message: "Deal Closed records cannot be edited.",
+            });
+          } else {
+            setEditingId(r._id);
+            setForm({
+              clientName: r.clientName || "",
+              clientEmail: r.clientEmail || "",
+              clientContact: r.clientContact || "",
+              clientCountry: r.clientCountry || "",
+              clientAddress: r.clientAddress || "",
+              containerSize: r.containerSize || "20_feet",
+              productName: r.productName || "",
+              productDescription: r.productDescription || "",
+              productQuantity: r.productQuantity || "",
+              productDetails: r.productDetails || "",
+              occupancyType: r.occupancyType || "full",
+              occupiedSpace: r.occupiedSpace || "",
+            });
+            setExistingSheet(
+              r.productSheet?.filename ? r.productSheet : null
+            );
+          }
+        }
+      } catch (error) {
+        if (active) {
+          setFeedback({ type: "error", message: error.message });
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadInitial();
+    return () => {
+      active = false;
+    };
+  }, [searchParams]);
+
+  const updateField = (field, value) => {
+    setForm((prev) => {
+      const next = { ...prev, [field]: value };
+      if (field === "occupancyType" && value === "full") {
+        next.occupiedSpace = "";
+      }
+      return next;
+    });
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: "" }));
+    }
+    if (field === "occupancyType" && value === "full" && errors.occupiedSpace) {
+      setErrors((prev) => ({ ...prev, occupiedSpace: "" }));
+    }
+  };
+
+  const resetForm = () => {
+    setEditingId(null);
+    setForm(initialForm);
+    setErrors({});
+    setExistingSheet(null);
+    setProductSheetFile(null);
+    setFileInputKey((k) => k + 1);
+    setSubmissionToken(generateToken());
+    if (searchParams.get("edit")) {
+      navigate("/telecaller/client-form", { replace: true });
+    }
+  };
+
+  const handleSave = async (targetStatus) => {
+    if (submitting) return;
+    setFeedback({ type: "", message: "" });
+
+    const validationErrors = validateTelecallerClientForm(form);
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
+      setFeedback({
+        type: "error",
+        message: "Please fix the highlighted errors before continuing.",
+      });
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      const body = new FormData();
+      Object.entries(form).forEach(([key, val]) => {
+        body.append(key, val ?? "");
+      });
+      body.append("status", targetStatus);
+      if (!editingId) {
+        body.append("submissionToken", submissionToken);
+      }
+      if (productSheetFile) {
+        body.append("productSheet", productSheetFile);
+      }
+
+      const endpoint = editingId
+        ? `/telecaller-clients/${editingId}`
+        : "/telecaller-clients";
+      const method = editingId ? "PUT" : "POST";
+
+      const res = await api(endpoint, {
+        method,
+        body,
+      });
+
+      resetForm();
+      setFeedback({
+        type: "success",
+        message: res.message,
+      });
+    } catch (error) {
+      setFeedback({ type: "error", message: error.message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="loading-screen">
+        <div className="loader"></div>
+        <p>Loading client form...</p>
+      </div>
+    );
+  }
+
+  return (
+    <DashboardLayout user={user}>
+      <div className="admin-page">
+        <div className="admin-page-header">
+          <div className="admin-page-heading">
+            <div className="admin-page-icon">
+              <FileText size={23} />
+            </div>
+            <div>
+              <h1>{editingId ? "Edit Draft Client Record" : "Client Details Form"}</h1>
+              <p>
+                Collect client, container, product, and occupancy details for
+                Accounts submission.
+              </p>
+            </div>
+          </div>
+
+          <div className="admin-header-actions">
+            <button
+              className="admin-secondary-btn"
+              type="button"
+              onClick={() => navigate("/telecaller/clients")}
+            >
+              <ClipboardList size={16} />
+              <span>View Client Records</span>
+            </button>
+          </div>
+        </div>
+
+        {feedback.message && (
+          <div className={`admin-alert admin-alert-${feedback.type || "success"}`}>
+            <span>{feedback.message}</span>
+            <button
+              type="button"
+              className="admin-alert-close"
+              onClick={() => setFeedback({ type: "", message: "" })}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
+        <div className="admin-form-card">
+          <div className="admin-form-card-header">
+            <div>
+              <h2>
+                {editingId
+                  ? "Update & Forward Client Requirements"
+                  : "New Client Requirement Entry"}
+              </h2>
+              <p>
+                Save requirements as Pending during client follow-up, or click
+                Mark Deal Closed when ready to proceed with Accounts.
+              </p>
+            </div>
+            {editingId && (
+              <button
+                type="button"
+                className="admin-secondary-btn"
+                onClick={resetForm}
+              >
+                Cancel Edit
+              </button>
+            )}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSave("sent_to_accounts");
+            }}
+            noValidate
+          >
+            <div className="admin-form-grid">
+              <div className="admin-form-section-title">
+                A. Client Information
+              </div>
+
+              <div className="admin-form-field">
+                <label>Client Name *</label>
+                <input
+                  type="text"
+                  className={errors.clientName ? "input-error" : ""}
+                  placeholder="e.g. Rajesh Patel / Apex Imports"
+                  value={form.clientName}
+                  onChange={(e) => updateField("clientName", e.target.value)}
+                />
+                {errors.clientName && (
+                  <span className="admin-field-error">{errors.clientName}</span>
+                )}
+              </div>
+
+              <div className="admin-form-field">
+                <label>Client Country *</label>
+                <input
+                  type="text"
+                  className={errors.clientCountry ? "input-error" : ""}
+                  placeholder="e.g. UAE, Germany, USA"
+                  value={form.clientCountry}
+                  onChange={(e) => updateField("clientCountry", e.target.value)}
+                />
+                {errors.clientCountry && (
+                  <span className="admin-field-error">
+                    {errors.clientCountry}
+                  </span>
+                )}
+              </div>
+
+              <div className="admin-form-field">
+                <label>Client Email</label>
+                <input
+                  type="email"
+                  className={errors.clientEmail ? "input-error" : ""}
+                  placeholder="client@company.com"
+                  value={form.clientEmail}
+                  onChange={(e) => updateField("clientEmail", e.target.value)}
+                />
+                {errors.clientEmail && (
+                  <span className="admin-field-error">{errors.clientEmail}</span>
+                )}
+              </div>
+
+              <div className="admin-form-field">
+                <label>Client Contact Number</label>
+                <input
+                  type="text"
+                  className={errors.clientContact ? "input-error" : ""}
+                  placeholder="e.g. +971501234567"
+                  value={form.clientContact}
+                  onChange={(e) => updateField("clientContact", e.target.value)}
+                />
+                {errors.clientContact && (
+                  <span className="admin-field-error">
+                    {errors.clientContact}
+                  </span>
+                )}
+              </div>
+
+              <div className="admin-form-field full">
+                <label>Client Location / Address</label>
+                <input
+                  type="text"
+                  placeholder="City, port, or office address"
+                  value={form.clientAddress}
+                  onChange={(e) => updateField("clientAddress", e.target.value)}
+                />
+              </div>
+
+              <div className="admin-form-section-title">
+                B. Container &amp; Occupancy Details
+              </div>
+
+              <div className="admin-form-field">
+                <label>Container Size *</label>
+                <select
+                  className={errors.containerSize ? "input-error" : ""}
+                  value={form.containerSize}
+                  onChange={(e) => updateField("containerSize", e.target.value)}
+                >
+                  {CONTAINER_SIZE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                {errors.containerSize && (
+                  <span className="admin-field-error">
+                    {errors.containerSize}
+                  </span>
+                )}
+              </div>
+
+              <div className="admin-form-field">
+                <label>Container Occupancy *</label>
+                <select
+                  className={errors.occupancyType ? "input-error" : ""}
+                  value={form.occupancyType}
+                  onChange={(e) => updateField("occupancyType", e.target.value)}
+                >
+                  <option value="full">Full Container</option>
+                  <option value="partial">Partial Container Space</option>
+                </select>
+                {errors.occupancyType && (
+                  <span className="admin-field-error">
+                    {errors.occupancyType}
+                  </span>
+                )}
+              </div>
+
+              {form.occupancyType === "partial" && (
+                <div className="admin-form-field full">
+                  <label>Required Occupied Space / Quantity *</label>
+                  <input
+                    type="text"
+                    className={errors.occupiedSpace ? "input-error" : ""}
+                    placeholder="e.g. 12 CBM / 8 Pallets / Half Container"
+                    value={form.occupiedSpace}
+                    onChange={(e) =>
+                      updateField("occupiedSpace", e.target.value)
+                    }
+                  />
+                  {errors.occupiedSpace && (
+                    <span className="admin-field-error">
+                      {errors.occupiedSpace}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="admin-form-section-title">
+                C. Product Details &amp; Product Sheet
+              </div>
+
+              <div className="admin-form-field">
+                <label>Product Name *</label>
+                <input
+                  type="text"
+                  className={errors.productName ? "input-error" : ""}
+                  placeholder="e.g. Industrial Valves"
+                  value={form.productName}
+                  onChange={(e) => updateField("productName", e.target.value)}
+                />
+                {errors.productName && (
+                  <span className="admin-field-error">{errors.productName}</span>
+                )}
+              </div>
+
+              <div className="admin-form-field">
+                <label>Product Quantity *</label>
+                <input
+                  type="text"
+                  className={errors.productQuantity ? "input-error" : ""}
+                  placeholder="e.g. 500 Cartons / 15 Tons"
+                  value={form.productQuantity}
+                  onChange={(e) =>
+                    updateField("productQuantity", e.target.value)
+                  }
+                />
+                {errors.productQuantity && (
+                  <span className="admin-field-error">
+                    {errors.productQuantity}
+                  </span>
+                )}
+              </div>
+
+              <div className="admin-form-field full">
+                <label>Product Description</label>
+                <textarea
+                  placeholder="Brief description of the product"
+                  value={form.productDescription}
+                  onChange={(e) =>
+                    updateField("productDescription", e.target.value)
+                  }
+                />
+              </div>
+
+              <div className="admin-form-field full">
+                <label>Additional Product Details / Specifications</label>
+                <textarea
+                  placeholder="Packaging specs, HS code, handling notes, or product sheet notes"
+                  value={form.productDetails}
+                  onChange={(e) =>
+                    updateField("productDetails", e.target.value)
+                  }
+                />
+              </div>
+
+              <div className="admin-form-field full">
+                <label>
+                  Attach Product Sheet (PDF, Image, Word, Excel, CSV — max 10MB)
+                </label>
+                <input
+                  key={fileInputKey}
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.csv"
+                  onChange={(e) =>
+                    setProductSheetFile(e.target.files?.[0] || null)
+                  }
+                />
+                {productSheetFile && (
+                  <div className="admin-file-meta">
+                    <Upload size={14} />
+                    <span>
+                      Selected: {productSheetFile.name} (
+                      {Math.max(1, Math.round(productSheetFile.size / 1024))} KB)
+                    </span>
+                  </div>
+                )}
+                {!productSheetFile && existingSheet && (
+                  <div className="admin-file-meta">
+                    <Upload size={14} />
+                    <span>
+                      Current attached sheet: {existingSheet.originalName} (
+                      {Math.max(1, Math.round((existingSheet.size || 0) / 1024))}{" "}
+                      KB)
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="admin-form-actions">
+              <button
+                type="button"
+                className="admin-secondary-btn"
+                onClick={resetForm}
+                disabled={submitting}
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                className="admin-secondary-btn"
+                disabled={submitting}
+                onClick={() => handleSave("pending")}
+              >
+                <Save size={16} />
+                <span>{submitting ? "Saving..." : "Save Pending"}</span>
+              </button>
+              <button
+                type="submit"
+                className="admin-primary-btn"
+                disabled={submitting}
+              >
+                <Send size={16} />
+                <span>
+                  {submitting
+                    ? "Closing Deal..."
+                    : "Mark Deal Closed"}
+                </span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </DashboardLayout>
+  );
+}

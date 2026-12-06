@@ -13,6 +13,8 @@ import customerRoutes from "./routes/customerRoutes.js";
 import enquiryRoutes from "./routes/enquiryRoutes.js";
 import shipmentRoutes from "./routes/shipmentRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
+import agentRoutes from "./routes/agentRoutes.js";
+import telecallerClientRoutes from "./routes/telecallerClientRoutes.js";
 
 // Load environment variables
 const __filename = fileURLToPath(import.meta.url);
@@ -61,6 +63,8 @@ app.use("/api/customers", customerRoutes);
 app.use("/api/enquiries", enquiryRoutes);
 app.use("/api/shipments", shipmentRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/agents", agentRoutes);
+app.use("/api/telecaller-clients", telecallerClientRoutes);
 
 // React Frontend Build Path
 const frontendPath = path.resolve(__dirname, "../frontend/dist");

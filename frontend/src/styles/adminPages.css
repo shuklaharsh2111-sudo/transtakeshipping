@@ -725,3 +725,44 @@
     grid-template-columns: 1fr;
   }
 }
+
+.admin-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 22px;
+  border-top: 1px solid #edf0f4;
+  flex-wrap: wrap;
+}
+
+.admin-pagination-info {
+  color: #647087;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.admin-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-form-section-title {
+  grid-column: 1 / -1;
+  color: #101d3a;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 0 4px;
+  border-bottom: 1px solid #edf0f4;
+  margin-top: 4px;
+}
+
+.admin-file-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: #46536b;
+  font-size: 12px;
+}

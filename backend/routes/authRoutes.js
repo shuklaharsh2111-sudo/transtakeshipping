@@ -7,6 +7,7 @@ import {
   getMe,
   createUser,
   getUsers,
+  updateUser,
   toggleUserStatus,
 } from "../controllers/authController.js";
 
@@ -34,6 +35,13 @@ router.get(
   protect,
   authorize("admin"),
   getUsers
+);
+
+router.put(
+  "/users/:id",
+  protect,
+  authorize("admin"),
+  updateUser
 );
 
 router.patch(

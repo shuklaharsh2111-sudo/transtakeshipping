@@ -1,0 +1,56 @@
+import express from "express";
+import {
+  getTelecallerClients,
+  getTelecallerClientById,
+  createTelecallerClient,
+  updateTelecallerClient,
+  finalizeTelecallerClient,
+  downloadProductSheet,
+} from "../controllers/telecallerClientController.js";
+import { protect, authorize } from "../middleware/authMiddleware.js";
+import { uploadProductSheet } from "../middleware/uploadMiddleware.js";
+
+const router = express.Router();
+
+router.use(protect);
+
+router.get(
+  "/",
+  authorize("telecaller", "finance", "admin"),
+  getTelecallerClients
+);
+router.get(
+  "/:id",
+  authorize("telecaller", "finance", "admin"),
+  getTelecallerClientById
+);
+router.get(
+  "/:id/product-sheet",
+  authorize("telecaller", "finance", "admin"),
+  downloadProductSheet
+);
+
+router.post(
+  "/",
+  authorize("telecaller", "admin"),
+  uploadProductSheet,
+  createTelecallerClient
+);
+router.put(
+  "/:id",
+  authorize("telecaller", "admin"),
+  uploadProductSheet,
+  updateTelecallerClient
+);
+router.patch(
+  "/:id/finalize",
+  authorize("telecaller", "admin"),
+  finalizeTelecallerClient
+);
+router.patch(
+  "/:id/send-to-accounts",
+  authorize("telecaller", "admin"),
+  finalizeTelecallerClient
+);
+
+export default router;

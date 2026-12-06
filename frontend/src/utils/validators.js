@@ -32,7 +32,7 @@ export const validateLoginForm = ({ identifier, password }) => {
   return errors;
 };
 
-export const validateEmployeeForm = (form) => {
+export const validateEmployeeForm = (form, isEditing = false) => {
   const errors = {};
 
   if (!form.name?.trim() || form.name.trim().length < 2) {
@@ -55,15 +55,42 @@ export const validateEmployeeForm = (form) => {
     errors.role = "Please select a valid employee role.";
   }
 
-  if (!form.password) {
+  if (!isEditing && !form.password) {
     errors.password = "Password is required.";
   } else if (
-    form.password.length < 8 ||
-    !/[A-Za-z]/.test(form.password) ||
-    !/[0-9]/.test(form.password)
+    form.password &&
+    (form.password.length < 8 ||
+      !/[A-Za-z]/.test(form.password) ||
+      !/[0-9]/.test(form.password))
   ) {
     errors.password =
       "Password must be at least 8 characters with at least 1 letter and 1 number.";
+  }
+
+  return errors;
+};
+
+export const validateAgentForm = (form) => {
+  const errors = {};
+
+  if (!form.name?.trim() || form.name.trim().length < 2) {
+    errors.name = "Agent name must be at least 2 characters.";
+  }
+
+  if (!form.email?.trim()) {
+    errors.email = "Agent email is required.";
+  } else if (!isValidEmail(form.email)) {
+    errors.email = "Please enter a valid agent email address.";
+  }
+
+  if (!form.whatsappNumber?.trim()) {
+    errors.whatsappNumber = "Agent WhatsApp number is required.";
+  } else if (!isValidPhone(form.whatsappNumber)) {
+    errors.whatsappNumber = "Enter a valid 10 to 15 digit WhatsApp number.";
+  }
+
+  if (!form.companyName?.trim() || form.companyName.trim().length < 2) {
+    errors.companyName = "Agent company name must be at least 2 characters.";
   }
 
   return errors;
@@ -182,6 +209,57 @@ export const validateShipmentForm = (form, isEditing = false) => {
     } else if (selected < today) {
       errors.estimatedDelivery = "Estimated delivery date cannot be in the past.";
     }
+  }
+
+  return errors;
+};
+
+export const CONTAINER_SIZE_OPTIONS = [
+  { value: "20_feet", label: "20 Feet" },
+  { value: "40_feet", label: "40 Feet" },
+];
+
+export const validateTelecallerClientForm = (form) => {
+  const errors = {};
+
+  if (!form.clientName?.trim() || form.clientName.trim().length < 2) {
+    errors.clientName = "Client name must be at least 2 characters.";
+  }
+
+  if (form.clientEmail?.trim() && !isValidEmail(form.clientEmail)) {
+    errors.clientEmail = "Please enter a valid client email address.";
+  }
+
+  if (form.clientContact?.trim() && !isValidPhone(form.clientContact)) {
+    errors.clientContact = "Enter a valid 10 to 15 digit contact number.";
+  }
+
+  if (!form.clientCountry?.trim() || form.clientCountry.trim().length < 2) {
+    errors.clientCountry = "Client country is required.";
+  }
+
+  if (!CONTAINER_SIZE_OPTIONS.some((opt) => opt.value === form.containerSize)) {
+    errors.containerSize = "Please select a valid container size.";
+  }
+
+  if (!form.productName?.trim() || form.productName.trim().length < 2) {
+    errors.productName = "Product name must be at least 2 characters.";
+  }
+
+  if (!String(form.productQuantity || "").trim()) {
+    errors.productQuantity = "Product quantity is required.";
+  }
+
+  if (!["full", "partial"].includes(form.occupancyType)) {
+    errors.occupancyType = "Please select container occupancy option.";
+  }
+
+  if (
+    form.occupancyType === "partial" &&
+    !String(form.occupiedSpace || "").trim()
+  ) {
+    errors.occupiedSpace =
+      "Please enter required occupied space/quantity for partial container.";
   }
 
   return errors;
