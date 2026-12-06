@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Users,
@@ -13,6 +13,10 @@ import {
   Menu,
   X,
   Ship,
+  Briefcase,
+  FileText,
+  Clock3,
+  CheckCircle2,
   ChevronRight
 } from "lucide-react";
 import { api } from "../services/api";
@@ -22,6 +26,7 @@ const menuItems = {
   admin: [
     { label: "Dashboard", path: "/admin/dashboard", icon: LayoutDashboard },
     { label: "Employees", path: "/admin/employees", icon: Users },
+    { label: "Agents", path: "/admin/agents", icon: Briefcase },
     { label: "Customers", path: "/admin/customers", icon: UserPlus },
     { label: "Enquiries", path: "/admin/enquiries", icon: Phone },
     { label: "Shipments", path: "/admin/shipments", icon: Ship },
@@ -29,8 +34,10 @@ const menuItems = {
   ],
   telecaller: [
     { label: "Dashboard", path: "/telecaller/dashboard", icon: LayoutDashboard },
-    { label: "Enquiries", path: "/telecaller/enquiries", icon: Phone },
-    { label: "Customers", path: "/telecaller/customers", icon: Users }
+    { label: "Client Form", path: "/telecaller/client-form", icon: FileText },
+    { label: "Client Records", path: "/telecaller/clients", icon: Users },
+    { label: "Pending", path: "/telecaller/clients?status=pending", icon: Clock3 },
+    { label: "Deal Closed", path: "/telecaller/clients?status=sent_to_accounts", icon: CheckCircle2 }
   ],
   finance: [
     { label: "Dashboard", path: "/finance/dashboard", icon: LayoutDashboard },
@@ -56,6 +63,8 @@ const roleNames = {
 export default function DashboardLayout({ children, user }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const currentPathWithQuery = `${location.pathname}${location.search}`;
 
   const role = user?.role || "admin";
   const items = menuItems[role] || menuItems.admin;
@@ -100,15 +109,23 @@ export default function DashboardLayout({ children, user }) {
         <nav className="sidebar-nav">
           {items.map((item) => {
             const Icon = item.icon;
+            const hasQuerySiblings =
+              !item.path.includes("?") &&
+              items.some((other) => other.path.startsWith(`${item.path}?`));
 
             return (
               <NavLink
                 key={item.path}
                 to={item.path}
                 end
-                className={({ isActive }) =>
-                  `sidebar-link ${isActive ? "active" : ""}`
-                }
+                className={({ isActive }) => {
+                  const active = item.path.includes("?")
+                    ? currentPathWithQuery === item.path
+                    : hasQuerySiblings && location.search
+                    ? false
+                    : isActive;
+                  return `sidebar-link ${active ? "active" : ""}`;
+                }}
                 onClick={() => setSidebarOpen(false)}
               >
                 <Icon size={19} />

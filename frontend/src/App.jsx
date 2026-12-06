@@ -9,10 +9,13 @@ import {
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import AdminEmployees from "./pages/AdminEmployees";
+import AdminAgents from "./pages/AdminAgents";
 import AdminCustomers from "./pages/AdminCustomers";
 import AdminEnquiries from "./pages/AdminEnquiries";
 import AdminShipments from "./pages/AdminShipments";
 import AdminReports from "./pages/AdminReports";
+import TelecallerClientForm from "./pages/TelecallerClientForm";
+import TelecallerClients from "./pages/TelecallerClients";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 const dashboardRoutes = [
@@ -58,6 +61,15 @@ function App() {
         />
 
         <Route
+          path="/admin/agents"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <AdminAgents />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
           path="/admin/customers"
           element={
             <ProtectedRoute allowedRoles={["admin"]}>
@@ -91,6 +103,34 @@ function App() {
               <AdminReports />
             </ProtectedRoute>
           }
+        />
+
+        <Route
+          path="/telecaller/client-form"
+          element={
+            <ProtectedRoute allowedRoles={["telecaller"]}>
+              <TelecallerClientForm />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/telecaller/clients"
+          element={
+            <ProtectedRoute allowedRoles={["telecaller"]}>
+              <TelecallerClients />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/telecaller/enquiries"
+          element={<Navigate to="/telecaller/client-form" replace />}
+        />
+
+        <Route
+          path="/telecaller/customers"
+          element={<Navigate to="/telecaller/clients" replace />}
         />
 
         <Route

@@ -6,6 +6,7 @@ import {
   RefreshCw,
   X,
   Power,
+  Pencil,
   Eye,
   EyeOff,
   ChevronUp,
@@ -30,6 +31,7 @@ const initialForm = {
   contact: "",
   password: "",
   role: "telecaller",
+  status: "active",
 };
 
 export default function AdminEmployees() {
@@ -38,6 +40,7 @@ export default function AdminEmployees() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [showForm, setShowForm] = useState(true);
+  const [editingId, setEditingId] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
@@ -72,16 +75,35 @@ export default function AdminEmployees() {
   };
 
   const resetForm = () => {
+    setEditingId(null);
     setForm(initialForm);
     setErrors({});
     setShowPassword(false);
   };
 
-  const handleCreateEmployee = async (e) => {
+  const handleEdit = (emp) => {
+    if (emp.role === "admin") return;
+    setEditingId(emp._id);
+    setForm({
+      name: emp.name || "",
+      email: emp.email || "",
+      contact: emp.contact || "",
+      password: "",
+      role: emp.role || "telecaller",
+      status: emp.status || "active",
+    });
+    setErrors({});
+    setShowPassword(false);
+    setShowForm(true);
+    setFeedback({ type: "", message: "" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSubmitEmployee = async (e) => {
     e.preventDefault();
     setFeedback({ type: "", message: "" });
 
-    const validationErrors = validateEmployeeForm(form);
+    const validationErrors = validateEmployeeForm(form, Boolean(editingId));
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       setFeedback({
@@ -93,15 +115,26 @@ export default function AdminEmployees() {
 
     try {
       setSubmitting(true);
-      const res = await api("/auth/users", {
-        method: "POST",
-        body: JSON.stringify(form),
+      const endpoint = editingId ? `/auth/users/${editingId}` : "/auth/users";
+      const method = editingId ? "PUT" : "POST";
+      const payload = { ...form };
+      if (editingId && !payload.password) {
+        delete payload.password;
+      }
+
+      const res = await api(endpoint, {
+        method,
+        body: JSON.stringify(payload),
       });
 
       resetForm();
       setFeedback({
         type: "success",
-        message: res.message || "Employee created successfully",
+        message:
+          res.message ||
+          (editingId
+            ? "Employee updated successfully"
+            : "Employee created successfully"),
       });
 
       const usersRes = await api("/auth/users");
@@ -159,7 +192,10 @@ export default function AdminEmployees() {
             </div>
             <div>
               <h1>Employees</h1>
-              <p>Create employee accounts and manage their workspace roles.</p>
+              <p>
+                Create and manage Telecaller, Finance, and Customer Service
+                accounts.
+              </p>
             </div>
           </div>
 
@@ -175,7 +211,10 @@ export default function AdminEmployees() {
             <button
               className="admin-primary-btn"
               type="button"
-              onClick={() => setShowForm((prev) => !prev)}
+              onClick={() => {
+                if (editingId) resetForm();
+                setShowForm((prev) => !prev);
+              }}
             >
               {showForm ? <ChevronUp size={18} /> : <UserPlus size={18} />}
               <span>{showForm ? "Hide Form" : "Add New Employee"}</span>
@@ -200,12 +239,25 @@ export default function AdminEmployees() {
           <div className="admin-form-card">
             <div className="admin-form-card-header">
               <div>
-                <h2>Add New Employee</h2>
-                <p>Fill employee details and assign a department role.</p>
+                <h2>{editingId ? "Edit Employee" : "Add New Employee"}</h2>
+                <p>
+                  {editingId
+                    ? "Update employee details, department role, or account status."
+                    : "Fill employee details and assign a department role."}
+                </p>
               </div>
+              {editingId && (
+                <button
+                  type="button"
+                  className="admin-secondary-btn"
+                  onClick={resetForm}
+                >
+                  Cancel Edit
+                </button>
+              )}
             </div>
 
-            <form onSubmit={handleCreateEmployee} noValidate>
+            <form onSubmit={handleSubmitEmployee} noValidate>
               <div className="admin-form-grid">
                 <div className="admin-form-field">
                   <label>Full Name *</label>
@@ -265,8 +317,25 @@ export default function AdminEmployees() {
                   )}
                 </div>
 
-                <div className="admin-form-field full">
-                  <label>Password * (min 8 chars, include letter &amp; number)</label>
+                {editingId && (
+                  <div className="admin-form-field">
+                    <label>Status</label>
+                    <select
+                      value={form.status}
+                      onChange={(e) => updateField("status", e.target.value)}
+                    >
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                    </select>
+                  </div>
+                )}
+
+                <div className={`admin-form-field ${editingId ? "" : "full"}`}>
+                  <label>
+                    {editingId
+                      ? "New Password (leave blank to keep current)"
+                      : "Password * (min 8 chars, include letter & number)"}
+                  </label>
                   <div
                     className={`admin-password-input ${
                       errors.password ? "input-error" : ""
@@ -274,7 +343,11 @@ export default function AdminEmployees() {
                   >
                     <input
                       type={showPassword ? "text" : "password"}
-                      placeholder="Enter initial login password"
+                      placeholder={
+                        editingId
+                          ? "Leave blank to keep current password"
+                          : "Enter initial login password"
+                      }
                       value={form.password}
                       onChange={(e) => updateField("password", e.target.value)}
                     />
@@ -307,7 +380,13 @@ export default function AdminEmployees() {
                   disabled={submitting}
                 >
                   <UserPlus size={17} />
-                  <span>{submitting ? "Creating..." : "Create Employee"}</span>
+                  <span>
+                    {submitting
+                      ? "Saving..."
+                      : editingId
+                      ? "Update Employee"
+                      : "Create Employee"}
+                  </span>
                 </button>
               </div>
             </form>
@@ -387,18 +466,28 @@ export default function AdminEmployees() {
                       </td>
                       <td>
                         {emp.role !== "admin" ? (
-                          <button
-                            type="button"
-                            className="admin-icon-btn"
-                            title={
-                              emp.status === "active"
-                                ? "Deactivate employee"
-                                : "Activate employee"
-                            }
-                            onClick={() => handleToggleStatus(emp)}
-                          >
-                            <Power size={15} />
-                          </button>
+                          <div className="admin-row-actions">
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
+                              title="Edit employee"
+                              onClick={() => handleEdit(emp)}
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
+                              title={
+                                emp.status === "active"
+                                  ? "Deactivate employee"
+                                  : "Activate employee"
+                              }
+                              onClick={() => handleToggleStatus(emp)}
+                            >
+                              <Power size={15} />
+                            </button>
+                          </div>
                         ) : (
                           <span className="admin-cell-sub">System Admin</span>
                         )}
