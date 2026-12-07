@@ -53,6 +53,16 @@ const telecallerClientSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
+    shipFromCountry: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    shipToCountry: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     containerSize: {
       type: String,
       trim: true,

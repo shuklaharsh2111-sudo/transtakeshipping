@@ -3,6 +3,8 @@ import { useParams } from "react-router-dom";
 import { CheckCircle2, Send, Ship, Upload } from "lucide-react";
 
 import { api } from "../services/api";
+import useCountries from "../hooks/useCountries";
+import CountrySelect from "../components/CountrySelect";
 import {
   CONTAINER_SIZE_OPTIONS,
   validateTelecallerClientForm,
@@ -25,6 +27,7 @@ export default function PublicClientRequirementForm() {
   const [productSheetFile, setProductSheetFile] = useState(null);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
+  const { countries, countriesLoading, countriesError } = useCountries();
 
   const [form, setForm] = useState({
     clientName: "",
@@ -32,6 +35,8 @@ export default function PublicClientRequirementForm() {
     clientContact: "",
     clientCountry: "",
     clientAddress: "",
+    shipFromCountry: "",
+    shipToCountry: "",
     containerSize: "20_feet",
     occupancyType: "full",
     occupiedSpace: "",
@@ -54,6 +59,8 @@ export default function PublicClientRequirementForm() {
           clientContact: c.clientContact || "",
           clientCountry: c.clientCountry || "",
           clientAddress: c.clientAddress || "",
+          shipFromCountry: c.shipFromCountry || "",
+          shipToCountry: c.shipToCountry || "",
           containerSize: c.containerSize || "20_feet",
           occupancyType: c.occupancyType || "full",
           occupiedSpace: c.occupiedSpace || "",
@@ -99,7 +106,7 @@ export default function PublicClientRequirementForm() {
     if (submitting || alreadySubmitted || submittedSuccess) return;
     setSubmitError("");
 
-    const validationErrors = validateTelecallerClientForm(form);
+    const validationErrors = validateTelecallerClientForm(form, countries);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       setSubmitError("Please fill all required fields accurately.");
@@ -220,6 +227,18 @@ export default function PublicClientRequirementForm() {
                 <span className="admin-cell-title">{form.clientCountry}</span>
               </div>
               <div className="admin-form-field">
+                <label>Ship From Country</label>
+                <span className="admin-cell-title">
+                  {form.shipFromCountry || "—"}
+                </span>
+              </div>
+              <div className="admin-form-field">
+                <label>Ship To Country</label>
+                <span className="admin-cell-title">
+                  {form.shipToCountry || "—"}
+                </span>
+              </div>
+              <div className="admin-form-field">
                 <label>Container Size</label>
                 <span className="admin-cell-title">
                   {containerLabelMap[form.containerSize] || form.containerSize}
@@ -336,8 +355,30 @@ export default function PublicClientRequirementForm() {
                 </div>
 
                 <div className="admin-form-section-title">
-                  2. Container &amp; Occupancy Details
+                  2. Shipping Route, Container &amp; Occupancy Details
                 </div>
+
+                <CountrySelect
+                  label="Ship From Country *"
+                  value={form.shipFromCountry}
+                  onChange={(val) => updateField("shipFromCountry", val)}
+                  countries={countries}
+                  loading={countriesLoading}
+                  error={errors.shipFromCountry}
+                  loadError={countriesError}
+                  placeholder="Search or select origin country..."
+                />
+
+                <CountrySelect
+                  label="Ship To Country *"
+                  value={form.shipToCountry}
+                  onChange={(val) => updateField("shipToCountry", val)}
+                  countries={countries}
+                  loading={countriesLoading}
+                  error={errors.shipToCountry}
+                  loadError={countriesError}
+                  placeholder="Search or select destination country..."
+                />
 
                 <div className="admin-form-field">
                   <label>Container Size *</label>

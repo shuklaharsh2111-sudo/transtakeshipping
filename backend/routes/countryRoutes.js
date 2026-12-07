@@ -8,9 +8,17 @@ const countries = countriesData
   .map((country) => country.name?.common)
   .filter(Boolean);
 
-const countryList = [...new Set(countries)].sort((a, b) =>
+export const countryList = [...new Set(countries)].sort((a, b) =>
   a.localeCompare(b)
 );
+
+const countrySet = new Set(countryList.map((c) => c.toLowerCase()));
+
+export const findMatchingCountry = (value = "") => {
+  const normalized = String(value).trim().toLowerCase();
+  if (!normalized || !countrySet.has(normalized)) return null;
+  return countryList.find((c) => c.toLowerCase() === normalized) || null;
+};
 
 router.get("/", (req, res) => {
   return res.status(200).json({

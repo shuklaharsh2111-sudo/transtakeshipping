@@ -388,7 +388,17 @@ export default function TelecallerClients() {
                                 "No contact info"}
                             </span>
                           </td>
-                          <td>{record.clientCountry}</td>
+                          <td>
+                            <span className="admin-cell-title">
+                              {record.clientCountry}
+                            </span>
+                            {(record.shipFromCountry || record.shipToCountry) && (
+                              <span className="admin-cell-sub">
+                                {record.shipFromCountry || "—"} →{" "}
+                                {record.shipToCountry || "—"}
+                              </span>
+                            )}
+                          </td>
                           <td>
                             {record.containerSize ? (
                               <span className="admin-badge badge-role">
@@ -672,6 +682,20 @@ export default function TelecallerClients() {
                     <label>Client Location / Address</label>
                     <span className="admin-cell-title">
                       {viewingRecord.clientAddress || "—"}
+                    </span>
+                  </div>
+
+                  <div className="admin-form-field">
+                    <label>Ship From Country</label>
+                    <span className="admin-cell-title">
+                      {viewingRecord.shipFromCountry || "Waiting for client"}
+                    </span>
+                  </div>
+
+                  <div className="admin-form-field">
+                    <label>Ship To Country</label>
+                    <span className="admin-cell-title">
+                      {viewingRecord.shipToCountry || "Waiting for client"}
                     </span>
                   </div>
 

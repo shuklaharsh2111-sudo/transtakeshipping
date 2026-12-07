@@ -3,6 +3,7 @@ import path from "path";
 import crypto from "crypto";
 import TelecallerClient from "../models/TelecallerClient.js";
 import { PRODUCT_SHEETS_DIR } from "../middleware/uploadMiddleware.js";
+import { findMatchingCountry } from "../routes/countryRoutes.js";
 import {
   hasMinLength,
   isValidEmail,
@@ -52,6 +53,8 @@ const validateClientPayload = (body) => {
   if (basicError) return basicError;
 
   const {
+    shipFromCountry,
+    shipToCountry,
     containerSize,
     productName,
     productQuantity,
@@ -59,6 +62,12 @@ const validateClientPayload = (body) => {
     occupiedSpace,
   } = body;
 
+  if (!findMatchingCountry(shipFromCountry)) {
+    return "Please select a valid Ship From Country";
+  }
+  if (!findMatchingCountry(shipToCountry)) {
+    return "Please select a valid Ship To Country";
+  }
   if (!SUPPORTED_CONTAINER_SIZES.includes(containerSize)) {
     return "Please select a valid container size (20 Feet or 40 Feet)";
   }
@@ -150,6 +159,8 @@ export const getTelecallerClients = async (req, res) => {
       filter.$or = [
         { clientName: regex },
         { clientCountry: regex },
+        { shipFromCountry: regex },
+        { shipToCountry: regex },
         { productName: regex },
         { clientEmail: regex },
         { clientContact: regex },
@@ -244,6 +255,8 @@ export const createTelecallerClient = async (req, res) => {
       clientContact,
       clientCountry,
       clientAddress,
+      shipFromCountry,
+      shipToCountry,
       containerSize,
       productName,
       productDescription,
@@ -278,6 +291,14 @@ export const createTelecallerClient = async (req, res) => {
       clientContact: clientContact?.trim() ? normalizePhone(clientContact) : "",
       clientCountry: clientCountry.trim(),
       clientAddress: clientAddress?.trim() || "",
+      shipFromCountry:
+        resolvedStatus === "awaiting_client"
+          ? findMatchingCountry(shipFromCountry) || ""
+          : findMatchingCountry(shipFromCountry),
+      shipToCountry:
+        resolvedStatus === "awaiting_client"
+          ? findMatchingCountry(shipToCountry) || ""
+          : findMatchingCountry(shipToCountry),
       containerSize:
         resolvedStatus === "awaiting_client"
           ? containerSize || ""
@@ -383,6 +404,8 @@ export const updateTelecallerClient = async (req, res) => {
       clientContact,
       clientCountry,
       clientAddress,
+      shipFromCountry,
+      shipToCountry,
       containerSize,
       productName,
       productDescription,
@@ -400,6 +423,8 @@ export const updateTelecallerClient = async (req, res) => {
       : "";
     record.clientCountry = clientCountry.trim();
     record.clientAddress = clientAddress?.trim() || "";
+    record.shipFromCountry = findMatchingCountry(shipFromCountry);
+    record.shipToCountry = findMatchingCountry(shipToCountry);
     record.containerSize = containerSize;
     record.productName = productName.trim();
     record.productDescription = productDescription?.trim() || "";
@@ -651,6 +676,8 @@ export const getPublicClientForm = async (req, res) => {
         clientContact: record.clientContact,
         clientCountry: record.clientCountry,
         clientAddress: record.clientAddress,
+        shipFromCountry: record.shipFromCountry,
+        shipToCountry: record.shipToCountry,
         containerSize: record.containerSize,
         occupancyType: record.occupancyType,
         occupiedSpace: record.occupiedSpace,
@@ -705,6 +732,8 @@ export const submitPublicClientForm = async (req, res) => {
       clientContact: req.body.clientContact ?? record.clientContact,
       clientCountry: req.body.clientCountry ?? record.clientCountry,
       clientAddress: req.body.clientAddress ?? record.clientAddress,
+      shipFromCountry: req.body.shipFromCountry ?? record.shipFromCountry,
+      shipToCountry: req.body.shipToCountry ?? record.shipToCountry,
       containerSize: req.body.containerSize,
       productName: req.body.productName,
       productDescription: req.body.productDescription ?? "",
@@ -727,6 +756,8 @@ export const submitPublicClientForm = async (req, res) => {
       : "";
     record.clientCountry = merged.clientCountry.trim();
     record.clientAddress = merged.clientAddress?.trim() || "";
+    record.shipFromCountry = findMatchingCountry(merged.shipFromCountry);
+    record.shipToCountry = findMatchingCountry(merged.shipToCountry);
     record.containerSize = merged.containerSize;
     record.productName = merged.productName.trim();
     record.productDescription = merged.productDescription?.trim() || "";

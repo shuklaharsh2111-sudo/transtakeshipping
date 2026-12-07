@@ -241,8 +241,28 @@ export const validateBasicClientForm = (form) => {
   return errors;
 };
 
-export const validateTelecallerClientForm = (form) => {
+export const validateTelecallerClientForm = (form, validCountries = []) => {
   const errors = validateBasicClientForm(form);
+
+  const hasCountryList = Array.isArray(validCountries) && validCountries.length > 0;
+  const matchesCountryList = (val) =>
+    validCountries.some(
+      (c) => c.toLowerCase() === String(val || "").trim().toLowerCase()
+    );
+
+  if (!form.shipFromCountry?.trim()) {
+    errors.shipFromCountry = "Ship From Country is required.";
+  } else if (hasCountryList && !matchesCountryList(form.shipFromCountry)) {
+    errors.shipFromCountry =
+      "Please select a valid Ship From Country from the list.";
+  }
+
+  if (!form.shipToCountry?.trim()) {
+    errors.shipToCountry = "Ship To Country is required.";
+  } else if (hasCountryList && !matchesCountryList(form.shipToCountry)) {
+    errors.shipToCountry =
+      "Please select a valid Ship To Country from the list.";
+  }
 
   if (!CONTAINER_SIZE_OPTIONS.some((opt) => opt.value === form.containerSize)) {
     errors.containerSize = "Please select a valid container size.";

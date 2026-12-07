@@ -16,6 +16,8 @@ import {
 
 import DashboardLayout from "../layouts/DashboardLayout";
 import { api } from "../services/api";
+import useCountries from "../hooks/useCountries";
+import CountrySelect from "../components/CountrySelect";
 import {
   CONTAINER_SIZE_OPTIONS,
   validateBasicClientForm,
@@ -40,6 +42,8 @@ const initialForm = {
   clientContact: "",
   clientCountry: "",
   clientAddress: "",
+  shipFromCountry: "",
+  shipToCountry: "",
   containerSize: "20_feet",
   productName: "",
   productDescription: "",
@@ -63,6 +67,7 @@ export default function TelecallerClientForm() {
   const [errors, setErrors] = useState({});
   const [lastSavedRecord, setLastSavedRecord] = useState(null);
   const [feedback, setFeedback] = useState({ type: "", message: "" });
+  const { countries, countriesLoading, countriesError } = useCountries();
 
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -99,6 +104,8 @@ export default function TelecallerClientForm() {
               clientContact: r.clientContact || "",
               clientCountry: r.clientCountry || "",
               clientAddress: r.clientAddress || "",
+              shipFromCountry: r.shipFromCountry || "",
+              shipToCountry: r.shipToCountry || "",
               containerSize: r.containerSize || "20_feet",
               productName: r.productName || "",
               productDescription: r.productDescription || "",
@@ -164,7 +171,7 @@ export default function TelecallerClientForm() {
     const validationErrors =
       targetStatus === "awaiting_client"
         ? validateBasicClientForm(form)
-        : validateTelecallerClientForm(form);
+        : validateTelecallerClientForm(form, countries);
 
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
@@ -186,6 +193,8 @@ export default function TelecallerClientForm() {
       body.append("status", targetStatus);
 
       if (targetStatus !== "awaiting_client") {
+        body.append("shipFromCountry", form.shipFromCountry);
+        body.append("shipToCountry", form.shipToCountry);
         body.append("containerSize", form.containerSize);
         body.append("productName", form.productName);
         body.append("productDescription", form.productDescription);
@@ -510,8 +519,30 @@ export default function TelecallerClientForm() {
               {(editingId || manualRequirements) && (
                 <>
                   <div className="admin-form-section-title">
-                    B. Container &amp; Occupancy Details
+                    B. Shipping Route, Container &amp; Occupancy Details
                   </div>
+
+                  <CountrySelect
+                    label="Ship From Country *"
+                    value={form.shipFromCountry}
+                    onChange={(val) => updateField("shipFromCountry", val)}
+                    countries={countries}
+                    loading={countriesLoading}
+                    error={errors.shipFromCountry}
+                    loadError={countriesError}
+                    placeholder="Search or select origin country..."
+                  />
+
+                  <CountrySelect
+                    label="Ship To Country *"
+                    value={form.shipToCountry}
+                    onChange={(val) => updateField("shipToCountry", val)}
+                    countries={countries}
+                    loading={countriesLoading}
+                    error={errors.shipToCountry}
+                    loadError={countriesError}
+                    placeholder="Search or select destination country..."
+                  />
 
                   <div className="admin-form-field">
                     <label>Container Size *</label>

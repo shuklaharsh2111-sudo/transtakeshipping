@@ -46,6 +46,8 @@ export const formatClientRequirementsText = (record) => {
     record.clientContact ? `Contact: ${record.clientContact}` : null,
     record.clientAddress ? `Location/Address: ${record.clientAddress}` : null,
     "",
+    record.shipFromCountry ? `Ship From Country: ${record.shipFromCountry}` : null,
+    record.shipToCountry ? `Ship To Country: ${record.shipToCountry}` : null,
     `Container Size: ${containerLabel}`,
     `Container Occupancy: ${occupancyLabel}`,
     "",
